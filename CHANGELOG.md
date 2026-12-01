@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.5] - 2026-12-01
+
+### Added
+- **Octopus Smart Meter Sync & ML Load Calibration**: Added `sync_octopus_meter_summary()` to periodically reconcile settled days in `daily_summary` against actual Octopus half-hourly import/export meter readings, compute real half-hourly Agile Outgoing export credits, and adjust `load_kwh` so `predict_daily_load_ml()` trains on true smart-meter-calibrated household consumption.
+
+---
+
 ## [1.3.4] - 2026-11-26
 
 ### Added

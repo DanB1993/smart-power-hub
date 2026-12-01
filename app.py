@@ -543,6 +543,148 @@ def rollup_daily_summary(target_date_str=None):
         print(f"[Rollup Daily Summary Error] {e}")
 
 
+def sync_octopus_meter_summary(days=10):
+    """Reconcile settled past days in daily_summary with actual Octopus smart-meter kWh
+    (import + export), Agile Outgoing half-hourly export rates, and adjusted ML load_kwh."""
+    api_key = OCTOPUS_API_KEY or app_config.get("tariff", {}).get("api_key", "")
+    account = OCTOPUS_ACCOUNT or app_config.get("tariff", {}).get("account_number", "")
+    if not api_key or not account:
+        return
+
+    try:
+        auth_b64 = base64.b64encode(f"{api_key}:".encode("utf-8")).decode("utf-8")
+
+        def _octo_get(url):
+            req = urllib.request.Request(url, headers={"Authorization": f"Basic {auth_b64}"})
+            with urllib.request.urlopen(req, timeout=12) as r:
+                return json.loads(r.read().decode("utf-8"))
+
+        acct_data = _octo_get(f"https://api.octopus.energy/v1/accounts/{account}/")
+        imp_mpan = imp_sn = exp_mpan = exp_sn = None
+        exp_tariff = "E-1R-AGILE-OUTGOING-19-05-13-H"
+        for prop in acct_data.get("properties", []):
+            for mp in prop.get("electricity_meter_points", []):
+                meters = mp.get("meters", [])
+                if not meters:
+                    continue
+                sn = meters[-1].get("serial_number")
+                if mp.get("is_export") and not exp_mpan:
+                    exp_mpan, exp_sn = mp.get("mpan"), sn
+                    ags = mp.get("agreements", [])
+                    if ags:
+                        exp_tariff = ags[-1].get("tariff_code") or exp_tariff
+                elif not mp.get("is_export") and not imp_mpan:
+                    imp_mpan, imp_sn = mp.get("mpan"), sn
+
+        if not imp_mpan or not imp_sn:
+            return
+
+        page_size = min(500, max(48, days * 48))
+        imp_res = _octo_get(
+            f"https://api.octopus.energy/v1/electricity-meter-points/{imp_mpan}/meters/{imp_sn}/consumption/?page_size={page_size}"
+        ).get("results", [])
+
+        exp_res = []
+        exp_rates = {}
+        if exp_mpan and exp_sn:
+            exp_res = _octo_get(
+                f"https://api.octopus.energy/v1/electricity-meter-points/{exp_mpan}/meters/{exp_sn}/consumption/?page_size={page_size}"
+            ).get("results", [])
+            try:
+                prod = "-".join(exp_tariff.split("-")[2:-1])
+                rate_res = _octo_get(
+                    f"https://api.octopus.energy/v1/products/{prod}/electricity-tariffs/{exp_tariff}/standard-unit-rates/?page_size={page_size}"
+                ).get("results", [])
+                for rr in rate_res:
+                    exp_rates[rr["valid_from"][:16]] = float(rr.get("value_inc_vat", 0.0))
+            except Exception:
+                pass
+
+        with lock:
+            off_peak_rate = float(latest_octopus.get("off_peak_rate_p_kwh", 9.40))
+            peak_rate = float(latest_octopus.get("peak_rate_p_kwh", 36.5644))
+
+        imp_by_day = defaultdict(list)
+        for item in imp_res:
+            imp_by_day[item["interval_start"][:10]].append(item)
+
+        exp_by_day = defaultdict(list)
+        for item in exp_res:
+            exp_by_day[item["interval_start"][:10]].append(item)
+
+        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        updated = 0
+
+        for day, slots in imp_by_day.items():
+            # Only reconcile settled past days with at least 40 half-hour slots
+            if day >= today_str or len(slots) < 40:
+                continue
+
+            row = c.execute(
+                "SELECT import_kwh, export_kwh, load_kwh FROM daily_summary WHERE date = ?",
+                (day,),
+            ).fetchone()
+            if not row:
+                continue
+            db_imp, db_exp, db_load = float(row[0] or 0.0), float(row[1] or 0.0), float(row[2] or 0.0)
+
+            octo_imp = 0.0
+            octo_off_peak = 0.0
+            octo_peak = 0.0
+            for s in slots:
+                kwh = float(s.get("consumption", 0.0))
+                octo_imp += kwh
+                hhmm = s["interval_start"][11:16]
+                if "00:30" <= hhmm < "05:30":
+                    octo_off_peak += kwh
+                else:
+                    octo_peak += kwh
+
+            octo_exp = 0.0
+            exp_credit_p = 0.0
+            for s in exp_by_day.get(day, []):
+                kwh = float(s.get("consumption", 0.0))
+                octo_exp += kwh
+                rate_p = exp_rates.get(s["interval_start"][:16], OCTOPUS_EXPORT_RATE_P_KWH)
+                exp_credit_p += kwh * rate_p
+
+            cost_gbp = round((octo_off_peak * off_peak_rate + octo_peak * peak_rate + 48.85) / 100.0, 2)
+            exp_credit_gbp = round(exp_credit_p / 100.0, 2)
+            adj_load_kwh = round(max(0.0, db_load + (octo_imp - db_imp) - (octo_exp - db_exp)), 2)
+
+            c.execute(
+                """
+                UPDATE daily_summary
+                SET import_kwh = ?, export_kwh = ?, load_kwh = ?,
+                    off_peak_import_kwh = ?, peak_import_kwh = ?,
+                    cost_gbp = ?, export_credit_gbp = ?,
+                    updated_at = ?
+                WHERE date = ?
+                """,
+                (
+                    round(octo_imp, 2),
+                    round(octo_exp, 2),
+                    adj_load_kwh,
+                    round(octo_off_peak, 2),
+                    round(octo_peak, 2),
+                    cost_gbp,
+                    exp_credit_gbp,
+                    datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    day,
+                ),
+            )
+            updated += 1
+
+        conn.commit()
+        conn.close()
+        if updated:
+            print(f"[Octopus Meter Sync] Reconciled {updated} settled day(s) in daily_summary.")
+    except Exception as e:
+        print(f"[Octopus Meter Sync Warning] {e}")
+
+
 def prune_old_telemetry(retention_days=14):
     """Prune raw 10-second telemetry older than retention_days, preserving aggregated daily summaries."""
     try:
@@ -3774,6 +3916,8 @@ def poller_loop():
             # Daily aggregation and 14-day pruning maintenance (runs every ~10 mins / 60 cycles)
             if cycle % 60 == 1:
                 rollup_daily_summary()
+            if cycle % 720 == 1:
+                sync_octopus_meter_summary()
             if cycle % 8640 == 1:
                 prune_old_telemetry(retention_days=14)
             poll_tapo_once()
