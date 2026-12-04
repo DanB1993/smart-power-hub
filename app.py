@@ -2637,20 +2637,29 @@ def enforce_agile_auto_export():
             auto_export_last_cloud_sync_ts = time.time()
         return
 
+    # Late-evening surplus flush (22:00 - 00:00): export any remaining spare capacity before 00:30
+    # as long as Agile Outgoing is above ~12.0p/kWh (profitable vs 9.4p/kWh + conversion loss).
+    in_late_flush = (22 * 60 <= cur_mins < 24 * 60)
+    eff_min_rate = min(AUTO_EXPORT_MIN_RATE_P, 12.0) if in_late_flush else AUTO_EXPORT_MIN_RATE_P
+    eff_start_surplus = 0.5 if in_late_flush else AUTO_EXPORT_SAFETY_BUFFER_KWH
+    eff_stop_surplus = 0.2 if in_late_flush else 0.5
+    eff_min_soc = 20 if in_late_flush else 25
+
     if not auto_export_active:
-        # Start conditions: rate >= min_rate AND surplus > safety_buffer AND soc > 25%
-        if curr_export_p >= AUTO_EXPORT_MIN_RATE_P and surplus_kwh >= AUTO_EXPORT_SAFETY_BUFFER_KWH and soc > 25:
+        # Start conditions: rate >= eff_min_rate AND surplus >= eff_start_surplus AND soc > eff_min_soc
+        if curr_export_p >= eff_min_rate and surplus_kwh >= eff_start_surplus and soc > eff_min_soc:
+            tag = "Late-Evening Flush" if in_late_flush else "Peak Export"
             print(
-                f"[Agile Auto-Export] Triggering Cloud Force Discharge (3600W)! Rate={curr_export_p}p >= {AUTO_EXPORT_MIN_RATE_P}p, "
-                f"Surplus={surplus_kwh:.2f} kWh >= {AUTO_EXPORT_SAFETY_BUFFER_KWH} kWh, SoC={soc}%."
+                f"[Agile Auto-Export] Triggering {tag} (3600W)! Rate={curr_export_p}p >= {eff_min_rate}p, "
+                f"Surplus={surplus_kwh:.2f} kWh >= {eff_start_surplus} kWh, SoC={soc}%."
             )
             if set_foxess_remote_power(True, power_w=3600, timeout_s=300) or set_foxess_cloud_force_discharge(True, fd_pwr=3600, fd_soc=20):
                 set_foxess_cloud_force_discharge(True, fd_pwr=3600, fd_soc=20)
                 auto_export_active = True
                 auto_export_last_cloud_sync_ts = time.time()
     else:
-        # Stop conditions with hysteresis: rate drops below min_rate OR surplus drops below 0.5 kWh OR soc <= 20%
-        if curr_export_p < AUTO_EXPORT_MIN_RATE_P or surplus_kwh <= 0.5 or soc <= 20:
+        # Stop conditions with hysteresis: rate drops below eff_min_rate OR surplus drops below eff_stop_surplus OR soc <= 20%
+        if curr_export_p < eff_min_rate or surplus_kwh <= eff_stop_surplus or soc <= 20:
             print(
                 f"[Agile Auto-Export] Stopping Force Discharge (Rate={curr_export_p}p, Surplus={surplus_kwh:.2f} kWh, SoC={soc}%) -> Restoring Self-Use."
             )
