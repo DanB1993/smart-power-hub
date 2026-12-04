@@ -722,7 +722,7 @@
                 <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#3b82f6;margin-right:4px"></span>Net Cost</span>
               </div>
             </div>
-            <div id="ledger-cost-chart" style="display:flex;align-items:flex-end;gap:6px;height:110px;padding-top:8px"></div>
+            <div id="ledger-cost-chart" style="display:flex;align-items:stretch;gap:6px;height:132px;padding-top:6px"></div>
           </div>
 
           <div style="overflow-x:auto">
@@ -2786,27 +2786,34 @@
         const chartEl = document.getElementById('ledger-cost-chart');
         if (chartEl && data.daily.length) {
           const daysAsc = data.daily.slice();
-          const maxVal = Math.max(0.5, ...daysAsc.map(r => Math.max(r.cost_gbp || 0, r.export_credit_gbp || 0, Math.abs((r.cost_gbp || 0) - (r.export_credit_gbp || 0)))));
+          const maxPos = Math.max(0.5, ...daysAsc.map(r => Math.max(r.cost_gbp || 0, r.export_credit_gbp || 0)));
+          const maxNeg = Math.max(0.5, ...daysAsc.map(r => Math.max(0, (r.export_credit_gbp || 0) - (r.cost_gbp || 0))));
           chartEl.innerHTML = daysAsc.map(r => {
             const grossCost = r.cost_gbp || 0;
             const expCredit = r.export_credit_gbp || 0;
             const netCost = grossCost - expCredit;
             const isCredit = netCost < 0;
-            const hCost = Math.max(3, Math.round((grossCost / maxVal) * 82));
-            const hExp = Math.max(expCredit > 0 ? 3 : 0, Math.round((expCredit / maxVal) * 82));
-            const hNet = Math.max(3, Math.round((Math.abs(netCost) / maxVal) * 82));
-            const netColor = isCredit ? '#34d399' : '#3b82f6';
+            const hCost = Math.max(3, Math.round((grossCost / maxPos) * 66));
+            const hExp = Math.max(expCredit > 0 ? 3 : 0, Math.round((expCredit / maxPos) * 66));
+            const hNetPos = !isCredit ? Math.max(3, Math.round((netCost / maxPos) * 66)) : 0;
+            const hNetNeg = isCredit ? Math.max(4, Math.round((Math.abs(netCost) / maxNeg) * 34)) : 0;
             const netLabel = isCredit ? `Net Credit: +£${Math.abs(netCost).toFixed(2)}` : `Net Cost: £${netCost.toFixed(2)}`;
             const lbl = (r.date || '').slice(5);
             const tip = `${r.date}\nGross Cost: £${grossCost.toFixed(2)}\nExport Credit: £${expCredit.toFixed(2)}\n${netLabel}`;
             return `
-              <div title="${tip}" style="flex:1;min-width:18px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:default">
-                <div style="display:flex;align-items:flex-end;gap:2px;height:86px;width:100%;justify-content:center">
+              <div title="${tip}" style="flex:1;min-width:18px;display:flex;flex-direction:column;align-items:center;cursor:default">
+                <div style="display:flex;align-items:flex-end;gap:2px;height:70px;width:100%;justify-content:center">
                   <div style="width:28%;max-width:8px;height:${hCost}px;background:#f59e0b;border-radius:2px 2px 0 0"></div>
                   <div style="width:28%;max-width:8px;height:${hExp}px;background:#10b981;border-radius:2px 2px 0 0"></div>
-                  <div style="width:28%;max-width:8px;height:${hNet}px;background:${netColor};border-radius:2px 2px 0 0"></div>
+                  <div style="width:28%;max-width:8px;height:${hNetPos}px;background:#3b82f6;border-radius:2px 2px 0 0"></div>
                 </div>
-                <span class="mono" style="font-size:0.62rem;color:var(--text-muted)">${lbl}</span>
+                <div style="width:100%;height:1px;background:rgba(255,255,255,0.14)"></div>
+                <div style="display:flex;align-items:flex-start;gap:2px;height:36px;width:100%;justify-content:center">
+                  <div style="width:28%;max-width:8px;height:0"></div>
+                  <div style="width:28%;max-width:8px;height:0"></div>
+                  <div style="width:28%;max-width:8px;height:${hNetNeg}px;background:#34d399;border-radius:0 0 2px 2px"></div>
+                </div>
+                <span class="mono" style="font-size:0.62rem;color:var(--text-muted);margin-top:2px">${lbl}</span>
               </div>
             `;
           }).join('');
