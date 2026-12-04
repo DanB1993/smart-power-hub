@@ -712,6 +712,19 @@
             </div>
           </div>
 
+          <!-- 14-Day Cost / Gross Export / Net Cost Bar Chart -->
+          <div style="margin-bottom:16px;padding:12px 14px;background:var(--surface-elevated);border:1px solid var(--border);border-radius:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+              <span style="font-size:0.78rem;font-weight:600;color:var(--text-secondary)">14-Day Cost vs Export Credit vs Net</span>
+              <div style="display:flex;gap:12px;font-size:0.72rem;color:var(--text-muted)">
+                <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#f59e0b;margin-right:4px"></span>Gross Cost</span>
+                <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#10b981;margin-right:4px"></span>Export Credit</span>
+                <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#3b82f6;margin-right:4px"></span>Net Cost</span>
+              </div>
+            </div>
+            <div id="ledger-cost-chart" style="display:flex;align-items:flex-end;gap:6px;height:110px;padding-top:8px"></div>
+          </div>
+
           <div style="overflow-x:auto">
             <table style="width:100%;border-collapse:collapse;font-size:0.8rem;text-align:left">
               <thead>
@@ -2763,6 +2776,32 @@
 
         setText('ledger-mtd-cost', `14d Net: £${mtdCost.toFixed(2)}`);
         setText('ledger-mtd-saved', `14d Saved: £${mtdSaved.toFixed(2)}`);
+
+        const chartEl = document.getElementById('ledger-cost-chart');
+        if (chartEl && data.daily.length) {
+          const daysAsc = data.daily.slice();
+          const maxVal = Math.max(0.5, ...daysAsc.map(r => Math.max(r.cost_gbp || 0, r.export_credit_gbp || 0)));
+          chartEl.innerHTML = daysAsc.map(r => {
+            const grossCost = r.cost_gbp || 0;
+            const expCredit = r.export_credit_gbp || 0;
+            const netCost = Math.max(0, grossCost - expCredit);
+            const hCost = Math.max(3, Math.round((grossCost / maxVal) * 82));
+            const hExp = Math.max(expCredit > 0 ? 3 : 0, Math.round((expCredit / maxVal) * 82));
+            const hNet = Math.max(3, Math.round((netCost / maxVal) * 82));
+            const lbl = (r.date || '').slice(5);
+            const tip = `${r.date}\nGross Cost: £${grossCost.toFixed(2)}\nExport Credit: £${expCredit.toFixed(2)}\nNet Cost: £${netCost.toFixed(2)}`;
+            return `
+              <div title="${tip}" style="flex:1;min-width:18px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:default">
+                <div style="display:flex;align-items:flex-end;gap:2px;height:86px;width:100%;justify-content:center">
+                  <div style="width:28%;max-width:8px;height:${hCost}px;background:#f59e0b;border-radius:2px 2px 0 0"></div>
+                  <div style="width:28%;max-width:8px;height:${hExp}px;background:#10b981;border-radius:2px 2px 0 0"></div>
+                  <div style="width:28%;max-width:8px;height:${hNet}px;background:#3b82f6;border-radius:2px 2px 0 0"></div>
+                </div>
+                <span class="mono" style="font-size:0.62rem;color:var(--text-muted)">${lbl}</span>
+              </div>
+            `;
+          }).join('');
+        }
       } catch (e) {
         console.error('Ledger fetch error:', e);
       }
