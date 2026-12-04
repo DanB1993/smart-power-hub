@@ -490,6 +490,11 @@ def rollup_daily_summary(target_date_str=None):
         cost_gbp = round((import_cost_p + standing_charge_p) / 100.0, 2)
         savings_gbp = round(max(0.0, (baseline_cost_p - import_cost_p) / 100.0), 2)
         export_credit_gbp = round((export_kwh * OCTOPUS_EXPORT_RATE_P_KWH) / 100.0, 2)
+        if target_date_str == now.strftime("%Y-%m-%d"):
+            with lock:
+                agile_earned = float(latest_octopus.get("agile_outgoing", {}).get("today_shadow_earned_gbp", 0.0) or 0.0)
+            if agile_earned > 0:
+                export_credit_gbp = round(agile_earned, 2)
 
         c.execute(
             """
@@ -2625,6 +2630,7 @@ def enforce_agile_auto_export():
     if not AUTO_EXPORT_ENABLED or in_offpeak or in_prep:
         if auto_export_active:
             print("[Agile Auto-Export] Stopping Force Discharge (disabled or off-peak/prep window) -> Restoring Self-Use.")
+            set_foxess_remote_power(False)
             set_foxess_cloud_force_discharge(False)
             set_foxess_work_mode(0)
             auto_export_active = False
@@ -2638,7 +2644,8 @@ def enforce_agile_auto_export():
                 f"[Agile Auto-Export] Triggering Cloud Force Discharge (3600W)! Rate={curr_export_p}p >= {AUTO_EXPORT_MIN_RATE_P}p, "
                 f"Surplus={surplus_kwh:.2f} kWh >= {AUTO_EXPORT_SAFETY_BUFFER_KWH} kWh, SoC={soc}%."
             )
-            if set_foxess_cloud_force_discharge(True, fd_pwr=3600, fd_soc=20):
+            if set_foxess_remote_power(True, power_w=3600, timeout_s=300) or set_foxess_cloud_force_discharge(True, fd_pwr=3600, fd_soc=20):
+                set_foxess_cloud_force_discharge(True, fd_pwr=3600, fd_soc=20)
                 auto_export_active = True
                 auto_export_last_cloud_sync_ts = time.time()
     else:
@@ -2647,14 +2654,18 @@ def enforce_agile_auto_export():
             print(
                 f"[Agile Auto-Export] Stopping Force Discharge (Rate={curr_export_p}p, Surplus={surplus_kwh:.2f} kWh, SoC={soc}%) -> Restoring Self-Use."
             )
+            set_foxess_remote_power(False)
             set_foxess_cloud_force_discharge(False)
             set_foxess_work_mode(0)
             auto_export_active = False
             auto_export_last_cloud_sync_ts = time.time()
-        elif time.time() - auto_export_last_cloud_sync_ts >= 1200:
-            # Extend rolling 35-min ForceDischarge window every 20 minutes while peak export continues
-            if set_foxess_cloud_force_discharge(True, fd_pwr=3600, fd_soc=20):
-                auto_export_last_cloud_sync_ts = time.time()
+        else:
+            # Keep local Modbus Remote Power Control watchdog alive while active
+            set_foxess_remote_power(True, power_w=3600, timeout_s=300)
+            if time.time() - auto_export_last_cloud_sync_ts >= 1200:
+                # Extend rolling 35-min ForceDischarge window every 20 minutes while peak export continues
+                if set_foxess_cloud_force_discharge(True, fd_pwr=3600, fd_soc=20):
+                    auto_export_last_cloud_sync_ts = time.time()
 
 
 
@@ -2922,7 +2933,9 @@ def set_holiday_mode(enabled):
                     else:
                         plugs_turned_off.append(f"{alias} ({ip}) [Already Off]")
             time.sleep(0.2)
-            poll_tapo_once()
+            if not getattr(poll_tapo_once, "_thread", None) or not poll_tapo_once._thread.is_alive():
+                poll_tapo_once._thread = threading.Thread(target=poll_tapo_once, daemon=True)
+                poll_tapo_once._thread.start()
     except Exception as e_tapo:
         print(f"[Holiday Mode Tapo Batch Error] {e_tapo}")
 
@@ -3920,7 +3933,9 @@ def poller_loop():
                 sync_octopus_meter_summary()
             if cycle % 8640 == 1:
                 prune_old_telemetry(retention_days=14)
-            poll_tapo_once()
+            if not getattr(poll_tapo_once, "_thread", None) or not poll_tapo_once._thread.is_alive():
+                poll_tapo_once._thread = threading.Thread(target=poll_tapo_once, daemon=True)
+                poll_tapo_once._thread.start()
             poll_shelly_once()
             evaluate_tapo_automation()
             # Enforce automatic battery cutoff at target SoC during 00:30-05:30 off-peak
@@ -4318,7 +4333,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self.send_json({"ok": False, "error": "Email and password required"}, status=400)
                 return
             save_tapo_credentials(username, password)
-            poll_tapo_once()
+            if not getattr(poll_tapo_once, "_thread", None) or not poll_tapo_once._thread.is_alive():
+                poll_tapo_once._thread = threading.Thread(target=poll_tapo_once, daemon=True)
+                poll_tapo_once._thread.start()
             with lock:
                 tp = dict(latest_tapo)
             self.send_json({"ok": tp["status"] == "online", "tapo": tp})
@@ -4338,7 +4355,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                         rt["last_action"] = f"Manual {'ON' if is_on else 'OFF'} via dashboard"
                         rt["last_action_ts"] = datetime.now().strftime("%H:%M:%S")
                     time.sleep(0.2)
-                    poll_tapo_once()
+                    if not getattr(poll_tapo_once, "_thread", None) or not poll_tapo_once._thread.is_alive():
+                        poll_tapo_once._thread = threading.Thread(target=poll_tapo_once, daemon=True)
+                        poll_tapo_once._thread.start()
                     self.send_json({"ok": True})
                     return
                 except Exception as e:
@@ -4359,7 +4378,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self.send_json({"ok": False, "error": "IP address required"}, status=400)
                 return
             ips = add_tapo_known_ip(ip)
-            poll_tapo_once()
+            if not getattr(poll_tapo_once, "_thread", None) or not poll_tapo_once._thread.is_alive():
+                poll_tapo_once._thread = threading.Thread(target=poll_tapo_once, daemon=True)
+                poll_tapo_once._thread.start()
             self.send_json({"ok": True, "ips": ips})
             return
 
@@ -4406,7 +4427,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
 
         if parsed.path == "/api/devices/scan":
             tapo_found = scan_tapo_subnet()
-            poll_tapo_once()
+            if not getattr(poll_tapo_once, "_thread", None) or not poll_tapo_once._thread.is_alive():
+                poll_tapo_once._thread = threading.Thread(target=poll_tapo_once, daemon=True)
+                poll_tapo_once._thread.start()
             poll_shelly_once()
             poll_hue_once()
             self.send_json({"ok": True, "tapo_found": tapo_found})
