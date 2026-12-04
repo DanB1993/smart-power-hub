@@ -733,8 +733,8 @@
                   <th style="padding:8px 10px;font-weight:600">Solar Yield</th>
                   <th style="padding:8px 10px;font-weight:600">Import (Night @ 9.4p / Day @ 36.6p)</th>
                   <th style="padding:8px 10px;font-weight:600">Export</th>
-                  <th style="padding:8px 10px;font-weight:600">Net Cost</th>
-                  <th style="padding:8px 10px;font-weight:600;text-align:right">Savings vs Cap</th>
+                  <th style="padding:8px 10px;font-weight:600">Gross Cost</th>
+                  <th style="padding:8px 10px;font-weight:600;text-align:right">Net Cost / Credit</th>
                 </tr>
               </thead>
               <tbody id="ledger-table-body">
@@ -2749,15 +2749,21 @@
         const tbody = document.getElementById('ledger-table-body');
         if (!tbody || !data || !data.daily) return;
 
-        let mtdCost = 0.0;
-        let mtdSaved = 0.0;
+        let mtdGross = 0.0;
+        let mtdNet = 0.0;
 
         tbody.innerHTML = data.daily.slice().reverse().map(row => {
-          mtdCost += (row.cost_gbp || 0);
-          mtdSaved += (row.savings_gbp || 0);
+          const grossCost = row.cost_gbp || 0;
+          const expCredit = row.export_credit_gbp || 0;
+          const netCost = grossCost - expCredit;
+          mtdGross += grossCost;
+          mtdNet += netCost;
 
           const offPeakKwh = row.off_peak_import_kwh != null ? row.off_peak_import_kwh.toFixed(1) : (row.import_kwh * 0.85).toFixed(1);
           const peakKwh = row.peak_import_kwh != null ? row.peak_import_kwh.toFixed(1) : (row.import_kwh * 0.15).toFixed(1);
+          const netHtml = netCost < 0
+            ? `<span style="color:var(--battery)">+£${Math.abs(netCost).toFixed(2)} Credit</span>`
+            : `<span style="color:var(--text)">£${netCost.toFixed(2)}</span>`;
 
           return `
             <tr style="border-bottom:1px solid rgba(255,255,255,0.05);transition:background 0.15s">
@@ -2767,15 +2773,15 @@
                 <span style="color:var(--battery)">${offPeakKwh} kWh</span> / <span style="color:var(--grid-import)">${peakKwh} kWh</span>
                 <span style="font-size:0.7rem;color:var(--text-muted);margin-left:4px">(${row.import_kwh.toFixed(1)} tot)</span>
               </td>
-              <td class="mono" style="padding:10px;color:#38bdf8">${row.export_kwh.toFixed(2)} kWh <span style="font-size:0.7rem;color:var(--text-muted)">(+£${(row.export_credit_gbp || 0).toFixed(2)})</span></td>
-              <td class="mono" style="padding:10px;font-weight:700;color:var(--text)">£${row.cost_gbp.toFixed(2)}</td>
-              <td class="mono" style="padding:10px;text-align:right;font-weight:700;color:var(--battery)">+£${row.savings_gbp.toFixed(2)}</td>
+              <td class="mono" style="padding:10px;color:#38bdf8">${row.export_kwh.toFixed(2)} kWh <span style="font-size:0.7rem;color:var(--text-muted)">(+£${expCredit.toFixed(2)})</span></td>
+              <td class="mono" style="padding:10px;font-weight:700;color:var(--text)">£${grossCost.toFixed(2)}</td>
+              <td class="mono" style="padding:10px;text-align:right;font-weight:700">${netHtml}</td>
             </tr>
           `;
         }).join('');
 
-        setText('ledger-mtd-cost', `14d Net: £${mtdCost.toFixed(2)}`);
-        setText('ledger-mtd-saved', `14d Saved: £${mtdSaved.toFixed(2)}`);
+        setText('ledger-mtd-cost', `14d Gross: £${mtdGross.toFixed(2)}`);
+        setText('ledger-mtd-saved', mtdNet < 0 ? `14d Net: +£${Math.abs(mtdNet).toFixed(2)} Credit` : `14d Net: £${mtdNet.toFixed(2)}`);
 
         const chartEl = document.getElementById('ledger-cost-chart');
         if (chartEl && data.daily.length) {
