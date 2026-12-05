@@ -2627,9 +2627,13 @@ def enforce_agile_auto_export():
     bridging = financials.get("bridging_analytics", {}) if isinstance(financials, dict) else {}
     surplus_kwh = float(bridging.get("surplus_kwh_at_offpeak", 0.0))
 
-    if not AUTO_EXPORT_ENABLED or in_offpeak or in_prep:
+    # Only allow Auto-Export during Peak (16:00 - 19:00) or Late-Evening Flush (22:00 - 00:00)
+    in_peak_window = (16 * 60 <= cur_mins < 19 * 60)
+    in_late_flush = (22 * 60 <= cur_mins < 24 * 60)
+
+    if not AUTO_EXPORT_ENABLED or in_offpeak or in_prep or (not in_peak_window and not in_late_flush):
         if auto_export_active:
-            print("[Agile Auto-Export] Stopping Force Discharge (disabled or off-peak/prep window) -> Restoring Self-Use.")
+            print("[Agile Auto-Export] Stopping Force Discharge (outside export window or disabled) -> Restoring Self-Use.")
             set_foxess_remote_power(False)
             set_foxess_cloud_force_discharge(False)
             set_foxess_work_mode(0)
@@ -2637,9 +2641,6 @@ def enforce_agile_auto_export():
             auto_export_last_cloud_sync_ts = time.time()
         return
 
-    # Late-evening surplus flush (22:00 - 00:00): export any remaining spare capacity before 00:30
-    # as long as Agile Outgoing is above ~12.0p/kWh (profitable vs 9.4p/kWh + conversion loss).
-    in_late_flush = (22 * 60 <= cur_mins < 24 * 60)
     eff_min_rate = min(AUTO_EXPORT_MIN_RATE_P, 12.0) if in_late_flush else AUTO_EXPORT_MIN_RATE_P
     eff_start_surplus = 0.5 if in_late_flush else AUTO_EXPORT_SAFETY_BUFFER_KWH
     eff_stop_surplus = 0.05 if in_late_flush else 0.5
