@@ -2647,9 +2647,27 @@ def enforce_agile_auto_export():
     eff_min_soc = 10 if in_late_flush else 25
     eff_fd_soc = 10 if in_late_flush else 20
 
+    # During 16:00-19:00 Peak Export, only export in the highest-priced remaining slots
+    # based on how many 30-min slots (~1.8 kWh/slot at 3.6 kW) are needed to export surplus.
+    in_best_peak_slot = True
+    if in_peak_window and not in_late_flush:
+        with lock:
+            hh_rates = list(latest_octopus.get("agile_outgoing", {}).get("half_hourly_rates", []))
+        cur_slot_str = f"{now.hour:02d}:{'30' if now.minute >= 30 else '00'}"
+        rem_peak_slots = [
+            s for s in hh_rates
+            if cur_slot_str <= s.get("time", "") < "19:00"
+        ]
+        if rem_peak_slots:
+            exportable_kwh = max(0.0, surplus_kwh - eff_stop_surplus)
+            slots_needed = max(1, math.ceil(exportable_kwh / 1.8))
+            top_slots = sorted(rem_peak_slots, key=lambda s: float(s.get("rate_p", 0.0)), reverse=True)[:slots_needed]
+            top_times = {s.get("time") for s in top_slots}
+            in_best_peak_slot = cur_slot_str in top_times
+
     if not auto_export_active:
-        # Start conditions: rate >= eff_min_rate AND surplus >= eff_start_surplus AND soc > eff_min_soc
-        if curr_export_p >= eff_min_rate and surplus_kwh >= eff_start_surplus and soc > eff_min_soc:
+        # Start conditions: rate >= eff_min_rate AND surplus >= eff_start_surplus AND soc > eff_min_soc AND (best peak slot)
+        if in_best_peak_slot and curr_export_p >= eff_min_rate and surplus_kwh >= eff_start_surplus and soc > eff_min_soc:
             tag = "Late-Evening Flush" if in_late_flush else "Peak Export"
             print(
                 f"[Agile Auto-Export] Triggering {tag} (3600W)! Rate={curr_export_p}p >= {eff_min_rate}p, "
@@ -2660,8 +2678,8 @@ def enforce_agile_auto_export():
                 auto_export_active = True
                 auto_export_last_cloud_sync_ts = time.time()
     else:
-        # Stop conditions with hysteresis: rate drops below eff_min_rate OR surplus drops below eff_stop_surplus OR soc <= eff_fd_soc
-        if curr_export_p < eff_min_rate or surplus_kwh <= eff_stop_surplus or soc <= eff_fd_soc:
+        # Stop conditions with hysteresis: rate drops below eff_min_rate OR surplus drops below eff_stop_surplus OR soc <= eff_fd_soc OR left best peak slot
+        if (not in_best_peak_slot) or curr_export_p < eff_min_rate or surplus_kwh <= eff_stop_surplus or soc <= eff_fd_soc:
             print(
                 f"[Agile Auto-Export] Stopping Force Discharge (Rate={curr_export_p}p, Surplus={surplus_kwh:.2f} kWh, SoC={soc}%) -> Restoring Self-Use."
             )
