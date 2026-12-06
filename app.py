@@ -227,6 +227,9 @@ DEFAULT_TAPO_AUTO_RULES = {
     "night_sleep_off_time": "01:00",       # Power off time if inactive
     "night_sleep_wake_time": "07:00",      # Power on time every morning
     "night_sleep_max_active_w": 25.0,      # If drawing >25W at sleep time, someone is still watching: don't cut power!
+    # Sunset-to-Bedtime Schedule (e.g. Xmas Tree: ON at sunset, OFF at 23:00):
+    "sunset_schedule_enabled": False,
+    "sunset_off_time": "23:00",
 }
 TAPO_DEVICE_AUTO_RULES = {
     "192.168.1.200": {
@@ -3223,6 +3226,44 @@ def evaluate_tapo_automation():
                 else:
                     # Still actively in use (e.g. late night movie); don't annoy user!
                     rt["last_action"] = f"Sleep postponed: In active use ({watts:.1f}W > {max_active_w:.0f}W)"
+
+        # Rule F: Sunset-to-Bedtime Schedule (ON at local sunset, OFF at sunset_off_time e.g. 23:00)
+        if rules.get("sunset_schedule_enabled", False):
+            current_hm = now_dt.strftime("%H:%M")
+            today_str = now_dt.strftime("%Y-%m-%d")
+            off_hm = str(rules.get("sunset_off_time", "23:00")).strip()
+            # Approximate local sunset HH:MM from LATITUDE / LONGITUDE
+            doy = now_dt.timetuple().tm_yday
+            decl = math.radians(23.44 * math.sin(math.radians((360.0 / 365.0) * (doy - 81))))
+            lat_r = math.radians(LATITUDE)
+            cos_ha = max(-0.999, min(0.999, (math.sin(math.radians(-0.833)) - math.sin(lat_r) * math.sin(decl)) / (math.cos(lat_r) * math.cos(decl))))
+            ha_deg = math.degrees(math.acos(cos_ha))
+            utc_offset_h = (now_dt.astimezone().utcoffset().total_seconds() / 3600.0) if now_dt.astimezone().utcoffset() else 0.0
+            sunset_h_float = 12.0 + (ha_deg / 15.0) - (LONGITUDE / 15.0) + utc_offset_h
+            sunset_mins = int(round(sunset_h_float * 60)) % 1440
+            sunset_hm = f"{sunset_mins // 60:02d}:{sunset_mins % 60:02d}"
+
+            if not is_on and current_hm == sunset_hm and rt.get("last_sunset_on_date") != today_str:
+                rt["last_sunset_on_date"] = today_str
+                try:
+                    asyncio.run(_async_toggle_tapo(ip, True, user, pw))
+                    rt["last_action"] = f"Sunset Schedule: Turned ON at {sunset_hm}"
+                    rt["last_action_ts"] = now_dt.strftime("%H:%M:%S")
+                    toggled_any = True
+                    continue
+                except Exception as e:
+                    print(f"[Tapo Sunset On Error {ip}] {e}")
+
+            if is_on and current_hm == off_hm and rt.get("last_sunset_off_date") != today_str:
+                rt["last_sunset_off_date"] = today_str
+                try:
+                    asyncio.run(_async_toggle_tapo(ip, False, user, pw))
+                    rt["last_action"] = f"Sunset Schedule: Turned OFF at {off_hm}"
+                    rt["last_action_ts"] = now_dt.strftime("%H:%M:%S")
+                    toggled_any = True
+                    continue
+                except Exception as e:
+                    print(f"[Tapo Sunset Off Error {ip}] {e}")
                     rt["last_action_ts"] = now_dt.strftime("%H:%M:%S")
 
             # Turn ON automatically every morning at wake time
