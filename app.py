@@ -2658,7 +2658,7 @@ def enforce_agile_auto_export():
 
     eff_min_rate = min(AUTO_EXPORT_MIN_RATE_P, 12.0) if in_late_flush else AUTO_EXPORT_MIN_RATE_P
     eff_start_surplus = 0.5 if in_late_flush else AUTO_EXPORT_SAFETY_BUFFER_KWH
-    eff_stop_surplus = 0.05 if in_late_flush else 0.5
+    eff_stop_surplus = 0.05 if in_late_flush else max(1.5, AUTO_EXPORT_SAFETY_BUFFER_KWH - 1.5)
     eff_min_soc = 10 if in_late_flush else 25
     eff_fd_soc = 10 if in_late_flush else 20
 
