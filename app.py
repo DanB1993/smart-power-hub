@@ -2314,17 +2314,29 @@ def set_foxess_cloud_force_discharge(enabled, fd_pwr=3600, fd_soc=20):
                 "fdPwr": int(fd_pwr),
             }]
         else:
-            groups = [{
-                "enable": 1,
-                "startHour": 0,
-                "startMinute": 0,
-                "endHour": 23,
-                "endMinute": 59,
-                "workMode": "SelfUse",
-                "minSocOnGrid": 10,
-                "fdSoc": 10,
-                "fdPwr": int(fd_pwr),
-            }]
+            # Disable FoxCloud Mode Scheduler so local Modbus 41001 (00:30-05:30 Force Charge) is not overridden
+            flag_path = "/op/v0/device/scheduler/set/flag"
+            flag_raw = flag_path + r"\r\n" + token + r"\r\n" + ts
+            flag_sig = hashlib.md5(flag_raw.encode("utf-8")).hexdigest()
+            flag_req = urllib.request.Request(
+                "https://www.foxesscloud.com" + flag_path,
+                data=json.dumps({"deviceSN": sn, "enable": 0}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "token": token,
+                    "timestamp": ts,
+                    "signature": flag_sig,
+                    "lang": "en",
+                    "User-Agent": "smart-power-dashboard/1.3",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(flag_req, timeout=10) as r:
+                resp = json.loads(r.read().decode("utf-8"))
+            if resp.get("errno") == 0:
+                return True
+            print(f"[FoxESS Cloud API Warning] flag errno={resp.get('errno')} msg={resp.get('msg')}")
+            return False
         req = urllib.request.Request(
             "https://www.foxesscloud.com" + path,
             data=json.dumps({"deviceSN": sn, "groups": groups}).encode("utf-8"),
