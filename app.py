@@ -2361,6 +2361,56 @@ def set_foxess_cloud_force_discharge(enabled, fd_pwr=3600, fd_soc=20):
         return False
 
 
+def set_foxess_cloud_force_charge(enabled, start_hour=0, start_minute=30, end_hour=5, end_minute=30, max_soc=100):
+    """Enable or disable Force Charge via FoxESS Cloud Open API (/op/v0/device/scheduler/enable or /set/flag)."""
+    token = FOXESS_API_KEY or app_config.get("inverter", {}).get("foxess_api_key", "")
+    sn = FOXESS_DEVICE_SN or app_config.get("inverter", {}).get("serial", "") or static_device_info.get("serial", "")
+    if not token or not sn:
+        return False
+    try:
+        ts = str(int(time.time() * 1000))
+        if enabled:
+            path = "/op/v0/device/scheduler/enable"
+            raw = path + r"\r\n" + token + r"\r\n" + ts
+            sig = hashlib.md5(raw.encode("utf-8")).hexdigest()
+            groups = [{
+                "enable": 1,
+                "startHour": int(start_hour),
+                "startMinute": int(start_minute),
+                "endHour": int(end_hour),
+                "endMinute": int(end_minute),
+                "workMode": "ForceCharge",
+                "minSocOnGrid": 10,
+                "fdSoc": int(max_soc),
+                "fdPwr": 3600,
+            }]
+            body = {"deviceSN": sn, "groups": groups}
+        else:
+            path = "/op/v0/device/scheduler/set/flag"
+            raw = path + r"\r\n" + token + r"\r\n" + ts
+            sig = hashlib.md5(raw.encode("utf-8")).hexdigest()
+            body = {"deviceSN": sn, "enable": 0}
+        req = urllib.request.Request(
+            "https://www.foxesscloud.com" + path,
+            data=json.dumps(body).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "token": token,
+                "timestamp": ts,
+                "signature": sig,
+                "lang": "en",
+                "User-Agent": "smart-power-dashboard/1.3",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as r:
+            resp = json.loads(r.read().decode("utf-8"))
+        return resp.get("errno") == 0
+    except Exception as e:
+        print(f"[FoxESS Cloud ForceCharge Error] {e}")
+        return False
+
+
 def set_foxess_battery_reserves(min_soc, max_soc, min_soc_on_grid=None, max_charge_a=None, max_discharge_a=None):
     """Write battery safety thresholds and current limits (Registers 41007-41011) via Modbus FC16."""
     try:
@@ -2511,21 +2561,25 @@ def enforce_inverter_night_charge_cutoff():
         if not p1_enabled:
             print(f"[FoxESS Auto-Charge] Off-peak prep window: Re-enabling force charge schedule.")
             set_foxess_force_charge_schedule(enabled=True)
+            set_foxess_cloud_force_charge(True, start_hour=0, start_minute=30, end_hour=5, end_minute=30)
     elif in_offpeak:
         if not headroom_enabled:
             # If adaptive headroom is disabled by user, guarantee charging stays enabled to 100%
             if not p1_enabled:
                 print(f"[FoxESS Auto-Charge] Full 100% Charge Mode: Ensuring force charge remains enabled throughout off-peak.")
                 set_foxess_force_charge_schedule(enabled=True)
+                set_foxess_cloud_force_charge(True, start_hour=0, start_minute=30, end_hour=5, end_minute=30)
         else:
             # Adaptive mode active
             if current_soc >= target_soc and p1_enabled:
                 print(f"[FoxESS Auto-Charge] Target SoC reached ({current_soc}% >= {target_soc}%). Pausing force charge to preserve solar headroom.")
                 set_foxess_force_charge_schedule(enabled=False)
+                set_foxess_cloud_force_charge(False)
             elif topup_enabled and current_soc <= (target_soc - topup_drop) and not p1_enabled:
                 # Top up back to adaptive target if house load drained battery during off-peak
                 print(f"[FoxESS Auto-Charge] Top-Up Triggered: SoC dropped to {current_soc}% (<= target {target_soc}% - {topup_drop}%). Resuming force charge.")
                 set_foxess_force_charge_schedule(enabled=True)
+                set_foxess_cloud_force_charge(True, start_hour=0, start_minute=30, end_hour=5, end_minute=30)
     else:
         # Outside off-peak & prep windows (daytime / evening):
         # Crucial for FoxESS firmware: when force charge schedule is enabled in registers 41001-41006 outside
@@ -2535,6 +2589,7 @@ def enforce_inverter_night_charge_cutoff():
         if p1_enabled:
             print("[FoxESS Auto-Charge] Daytime active: Disabling force charge schedule so solar charges battery freely.")
             set_foxess_force_charge_schedule(enabled=False)
+            set_foxess_cloud_force_charge(False)
 
 
 def enforce_daytime_solar_battery_charging():
