@@ -62,13 +62,6 @@
             <span class="nav-label">Overview</span>
           </button>
 
-          <button class="nav-item" id="nav-flow" onclick="switchView('flow')">
-            <span class="nav-icon" style="color:var(--home)">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-            </span>
-            <span class="nav-label">Flow & Telemetry</span>
-          </button>
-
           <button class="nav-item" id="nav-agile" onclick="switchView('agile')">
             <span class="nav-icon" style="color:var(--agile)">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
@@ -276,6 +269,10 @@
               <span>Import <strong class="mono" id="kpi-grid-in">0.0 kWh</strong></span>
               <span>Export <strong class="mono" id="kpi-grid-out">0.0 kWh</strong></span>
             </div>
+            <div class="metric-footer" style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,0.06)">
+              <span>Est. Export <strong class="mono" id="kpi-grid-agile-est">-- kWh · £--</strong></span>
+              <button class="btn-add" style="font-size:0.68rem;padding:2px 7px" onclick="switchView('agile')">Tariffs ↗</button>
+            </div>
           </div>
 
           <!-- Octopus Tariff Savings & Cost -->
@@ -317,109 +314,6 @@
           <span class="section-line"></span>
         </div>
 
-        <!-- 3-Column Summary Cards with crisp definition -->
-        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));gap:16px;margin-bottom:20px">
-          <div class="card" style="border-top:3px solid var(--home)">
-            <div class="card-header" style="border-bottom:1px solid rgba(255,255,255,0.06);padding-bottom:12px;margin-bottom:12px">
-              <div>
-                <div class="card-title">Live System Flow</div>
-                <div class="card-subtitle">Inverter bus routing</div>
-              </div>
-              <button class="btn-add" style="font-size:0.72rem;padding:4px 10px" onclick="switchView('flow')">Open Full Flow ↗</button>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0">
-              <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Solar PV</div>
-                <div class="mono" style="font-size:1.35rem;font-weight:700;color:var(--solar)" id="overview-summary-pv">0 W</div>
-              </div>
-              <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Battery SoC</div>
-                <div class="mono" style="font-size:1.35rem;font-weight:700;color:var(--battery)" id="overview-summary-soc">0%</div>
-              </div>
-              <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Grid Net</div>
-                <div class="mono" style="font-size:1.35rem;font-weight:700;color:var(--grid)" id="overview-summary-grid">0 W</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="card" style="border-top:3px solid #ec4899">
-            <div class="card-header" style="border-bottom:1px solid rgba(255,255,255,0.06);padding-bottom:12px;margin-bottom:12px">
-              <div>
-                <div class="card-title">Agile Outgoing Export</div>
-                <div class="card-subtitle">Live wholesale arbitrage</div>
-              </div>
-              <button class="btn-add" style="font-size:0.72rem;padding:4px 10px" onclick="switchView('agile')">View Tariffs ↗</button>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0">
-              <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Live Rate</div>
-                <div class="mono" style="font-size:1.35rem;font-weight:700;color:#ec4899" id="overview-summary-agile-rate">--.-p</div>
-              </div>
-              <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Est. Export</div>
-                <div class="mono" style="font-size:0.95rem;font-weight:600;color:var(--text)" id="overview-summary-agile-est">-- kWh · £--</div>
-              </div>
-              <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Export Earned</div>
-                <div class="mono" style="font-size:1.35rem;font-weight:700;color:var(--text)" id="overview-summary-agile-earned">£0.00</div>
-              </div>
-            </div>
-          </div>
-
-        </div>
-
-        <!-- Energy Savings Optimizer Card with Electric Blue Highlights -->
-        <section class="card card-accent" style="margin-bottom:20px;background:linear-gradient(180deg, rgba(59,130,246,0.07), rgba(18,23,37,0.85));border-color:rgba(59,130,246,0.3)">
-          <div class="card-header" style="margin-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.06);padding-bottom:12px">
-            <div style="display:flex;align-items:center;gap:12px">
-              <div style="width:40px;height:40px;border-radius:10px;background:rgba(59,130,246,0.18);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:1.25rem;box-shadow:0 0 14px rgba(59,130,246,0.25);border:1px solid rgba(59,130,246,0.35)">⚡</div>
-              <div>
-                <div class="card-title" id="ai-insight-title" style="display:flex;align-items:center;gap:8px;font-size:0.95rem">
-                  Energy Optimization & Savings
-                </div>
-                <div class="card-subtitle" id="ai-insight-sub">Real-time battery bridging, solar forecast & Octopus Go tariff calculations</div>
-              </div>
-            </div>
-            <button class="btn-refresh" id="btn-trigger-ai" onclick="triggerAiGeneration()" style="background:var(--surface-elevated);border:1px solid var(--accent-border);color:var(--accent);font-size:0.78rem;font-weight:600;padding:7px 14px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:7px;transition:all 0.15s">
-              <span id="ai-btn-icon">⚡</span>
-              <span id="ai-btn-txt">Recalculate</span>
-            </button>
-          </div>
-          <div id="ai-bullets-container" style="display:flex;flex-direction:column;gap:10px;font-size:0.86rem;color:var(--text);line-height:1.5;padding:6px 2px">
-            <div style="color:var(--text-secondary)">Calculating real-time savings & battery optimization...</div>
-          </div>
-
-          <!-- Smart Appliance Planner (merged from Intelligent Energy Optimization) -->
-          <div id="appliance-advisory-card" style="margin-top:16px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.08)">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
-              <div style="display:flex;align-items:center;gap:12px">
-                <div id="adv-icon" style="font-size:1.3rem;width:38px;height:38px;border-radius:10px;background:rgba(59,130,246,0.14);display:flex;align-items:center;justify-content:center;border:1px solid rgba(59,130,246,0.28)">☀️</div>
-                <div>
-                  <div style="display:flex;align-items:center;gap:10px">
-                    <span style="font-size:0.9rem;font-weight:700;color:var(--text)" id="adv-title">Smart Appliance Planner</span>
-                    <span class="pill-tag mono" id="adv-badge" style="font-size:0.7rem;color:var(--accent);border-color:var(--accent-border);background:var(--accent-soft)">Calculating...</span>
-                  </div>
-                  <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px" id="adv-action">Evaluating solar curve & Octopus Go tariff...</div>
-                </div>
-              </div>
-              <div class="mono" style="font-size:0.78rem;color:var(--text-muted);text-align:right" id="adv-savings-note">
-                Optimised for Octopus Go
-              </div>
-            </div>
-
-            <!-- Appliance Run Matrix (Dishwasher, Washing Machine, Tumble Dryer) -->
-            <div id="adv-appliance-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;margin-top:12px">
-              <!-- Populated dynamically via JS -->
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <!-- ==========================================
-           VIEW 2: LIVE FLOW & TELEMETRY
-           ========================================== -->
-      <main id="view-flow" class="view">
         <div class="workspace-grid">
           <!-- Left: Clean Cross Flow Diagram -->
         <div class="card">
@@ -521,8 +415,57 @@
           </div>
         </div>
         </div>
+
+        <!-- Energy Savings Optimizer Card with Electric Blue Highlights -->
+        <section class="card card-accent" style="margin-bottom:20px;background:linear-gradient(180deg, rgba(59,130,246,0.07), rgba(18,23,37,0.85));border-color:rgba(59,130,246,0.3)">
+          <div class="card-header" style="margin-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.06);padding-bottom:12px">
+            <div style="display:flex;align-items:center;gap:12px">
+              <div style="width:40px;height:40px;border-radius:10px;background:rgba(59,130,246,0.18);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:1.25rem;box-shadow:0 0 14px rgba(59,130,246,0.25);border:1px solid rgba(59,130,246,0.35)">⚡</div>
+              <div>
+                <div class="card-title" id="ai-insight-title" style="display:flex;align-items:center;gap:8px;font-size:0.95rem">
+                  Energy Optimization & Savings
+                </div>
+                <div class="card-subtitle" id="ai-insight-sub">Real-time battery bridging, solar forecast & Octopus Go tariff calculations</div>
+              </div>
+            </div>
+            <button class="btn-refresh" id="btn-trigger-ai" onclick="triggerAiGeneration()" style="background:var(--surface-elevated);border:1px solid var(--accent-border);color:var(--accent);font-size:0.78rem;font-weight:600;padding:7px 14px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:7px;transition:all 0.15s">
+              <span id="ai-btn-icon">⚡</span>
+              <span id="ai-btn-txt">Recalculate</span>
+            </button>
+          </div>
+          <div id="ai-bullets-container" style="display:flex;flex-direction:column;gap:10px;font-size:0.86rem;color:var(--text);line-height:1.5;padding:6px 2px">
+            <div style="color:var(--text-secondary)">Calculating real-time savings & battery optimization...</div>
+          </div>
+
+          <!-- Smart Appliance Planner (merged from Intelligent Energy Optimization) -->
+          <div id="appliance-advisory-card" style="margin-top:16px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.08)">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+              <div style="display:flex;align-items:center;gap:12px">
+                <div id="adv-icon" style="font-size:1.3rem;width:38px;height:38px;border-radius:10px;background:rgba(59,130,246,0.14);display:flex;align-items:center;justify-content:center;border:1px solid rgba(59,130,246,0.28)">☀️</div>
+                <div>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <span style="font-size:0.9rem;font-weight:700;color:var(--text)" id="adv-title">Smart Appliance Planner</span>
+                    <span class="pill-tag mono" id="adv-badge" style="font-size:0.7rem;color:var(--accent);border-color:var(--accent-border);background:var(--accent-soft)">Calculating...</span>
+                  </div>
+                  <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px" id="adv-action">Evaluating solar curve & Octopus Go tariff...</div>
+                </div>
+              </div>
+              <div class="mono" style="font-size:0.78rem;color:var(--text-muted);text-align:right" id="adv-savings-note">
+                Optimised for Octopus Go
+              </div>
+            </div>
+
+            <!-- Appliance Run Matrix (Dishwasher, Washing Machine, Tumble Dryer) -->
+            <div id="adv-appliance-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;margin-top:12px">
+              <!-- Populated dynamically via JS -->
+            </div>
+          </div>
+        </section>
       </main>
 
+      <!-- ==========================================
+           VIEW 2: LIVE FLOW & TELEMETRY
+           ========================================== -->
       <!-- ==========================================
            VIEW 3: AGILE EXPORT & TARIFFS
            ========================================== -->
@@ -2080,12 +2023,10 @@
           setText('agile-peak-rate', `${(agile.peak_rate_today_p_kwh || 30.0).toFixed(1)}p`);
           setText('agile-shadow-earned', `£${(agile.today_shadow_earned_gbp || 0.0).toFixed(2)}`);
           // Update Overview summary tiles
-          setText('overview-summary-agile-rate', `${(agile.current_export_p_kwh || 15.0).toFixed(1)}p`);
           const strat = agile.export_strategy || {};
           const estKwh = Number(strat.estimated_export_kwh || 0).toFixed(1);
           const estGbp = Number(strat.potential_earnings_gbp || 0).toFixed(2);
-          setText('overview-summary-agile-est', `${estKwh} kWh · £${estGbp}`);
-          setText('overview-summary-agile-earned', `£${(agile.today_shadow_earned_gbp || 0.0).toFixed(2)}`);
+          setText('kpi-grid-agile-est', `${estKwh} kWh · £${estGbp}`);
 
           setText('agile-peak-window', `Peak: ${agile.peak_window_today || '16:00 - 19:00'}`);
           if (agile.next_export_p_kwh != null && agile.next_rate_time) {
