@@ -2687,10 +2687,17 @@ def enforce_agile_auto_export():
     else:
         in_prep = (cur_mins >= prep_start) or (cur_mins < start_mins)
 
+    slot_hhmm = f"{now.hour:02d}:{'00' if now.minute < 30 else '30'}"
     with lock:
         soc = latest_data.get("battery", {}).get("soc_pct", 0)
         work_mode = latest_data.get("system_state", {}).get("work_mode_code", 0)
-        curr_export_p = latest_octopus.get("agile_outgoing", {}).get("current_export_p_kwh", 0.0)
+        agile_out = latest_octopus.get("agile_outgoing", {})
+        curr_export_p = agile_out.get("current_export_p_kwh", 0.0)
+        for slot in agile_out.get("half_hourly_rates") or []:
+            if slot.get("from") == slot_hhmm and slot.get("rate_p_kwh") is not None:
+                curr_export_p = float(slot["rate_p_kwh"])
+                agile_out["current_export_p_kwh"] = round(curr_export_p, 2)
+                break
 
     # Call outside `with lock:` because calculate_daily_financials() acquires `lock` internally
     financials = calculate_daily_financials()
