@@ -357,8 +357,8 @@
                 <div class="mono" style="font-size:1.35rem;font-weight:700;color:#ec4899" id="overview-summary-agile-rate">--.-p</div>
               </div>
               <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Peak Window</div>
-                <div class="mono" style="font-size:0.95rem;font-weight:600;color:var(--text)" id="overview-summary-agile-peak">16:00 - 19:00</div>
+                <div style="font-size:0.74rem;color:var(--text-muted)">Est. Export</div>
+                <div class="mono" style="font-size:0.95rem;font-weight:600;color:var(--text)" id="overview-summary-agile-est">-- kWh · £--</div>
               </div>
               <div>
                 <div style="font-size:0.74rem;color:var(--text-muted)">Export Earned</div>
@@ -2099,7 +2099,10 @@
           setText('agile-shadow-earned', `£${(agile.today_shadow_earned_gbp || 0.0).toFixed(2)}`);
           // Update Overview summary tiles
           setText('overview-summary-agile-rate', `${(agile.current_export_p_kwh || 15.0).toFixed(1)}p`);
-          setText('overview-summary-agile-peak', agile.peak_window_today || '16:00 - 19:00');
+          const strat = agile.export_strategy || {};
+          const estKwh = Number(strat.estimated_export_kwh || 0).toFixed(1);
+          const estGbp = Number(strat.potential_earnings_gbp || 0).toFixed(2);
+          setText('overview-summary-agile-est', `${estKwh} kWh · £${estGbp}`);
           setText('overview-summary-agile-earned', `£${(agile.today_shadow_earned_gbp || 0.0).toFixed(2)}`);
 
           setText('agile-peak-window', `Peak: ${agile.peak_window_today || '16:00 - 19:00'}`);
