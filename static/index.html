@@ -206,7 +206,7 @@
             </div>
             <div class="metric-footer">
               <span>Today <strong class="mono"><span id="kpi-pv-today">0.0 kWh</span> / <span id="kpi-pv-today-est">-- kWh</span></strong></span>
-              <span></span>
+              <button class="btn-add" style="font-size:0.72rem;padding:3px 9px" onclick="switchView('forecast')">Solar Irradiance ↗</button>
             </div>
           </div>
 
@@ -252,7 +252,7 @@
               <div class="bar-fill" id="kpi-load-bar" style="width:0%;background:var(--home)"></div>
             </div>
             <div class="metric-footer">
-              <span>Today <strong class="mono" id="kpi-load-today">0.0 kWh</strong></span>
+              <span>Today <strong class="mono"><span id="kpi-load-today">0.0 kWh</span> / <span id="kpi-load-today-est">-- kWh</span></strong></span>
               <span>Est. Yr <strong class="mono" id="kpi-load-yearly" style="color:var(--text)" title="Projected annual consumption based on daily usage">3,500 kWh</strong></span>
             </div>
           </div>
@@ -367,29 +367,6 @@
             </div>
           </div>
 
-          <div class="card" style="border-top:3px solid var(--solar)">
-            <div class="card-header" style="border-bottom:1px solid rgba(255,255,255,0.06);padding-bottom:12px;margin-bottom:12px">
-              <div>
-                <div class="card-title">Solar Generation Outlook</div>
-                <div class="card-subtitle">Next 24-48 hours</div>
-              </div>
-              <button class="btn-add" style="font-size:0.72rem;padding:4px 10px" onclick="switchView('forecast')">Solar Irradiance ↗</button>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0">
-              <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Today Est</div>
-                <div class="mono" style="font-size:1.35rem;font-weight:700;color:var(--solar)" id="overview-summary-today-yield">--.- kWh</div>
-              </div>
-              <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Tomorrow</div>
-                <div class="mono" style="font-size:1.1rem;font-weight:600;color:var(--text)" id="overview-summary-tomorrow-yield">--.- kWh</div>
-              </div>
-              <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Weather</div>
-                <div style="font-size:1.05rem;font-weight:600;color:var(--text)" id="overview-summary-weather-desc">Clear ☀️</div>
-              </div>
-            </div>
-          </div>
         </div>
 
         <!-- Energy Savings Optimizer Card with Electric Blue Highlights -->
@@ -1792,6 +1769,7 @@
           const yp = d.financials.yearly_projection;
           const diffStr = yp.diff_vs_quote_pct > 0 ? `+${yp.diff_vs_quote_pct}%` : `${yp.diff_vs_quote_pct}%`;
           setText('kpi-load-yearly', `${yp.projected_yearly_kwh.toLocaleString()} kWh`);
+          setText('kpi-load-today-est', `${yp.avg_daily_kwh.toFixed(1)} kWh`);
           const yrEl = document.getElementById('kpi-load-yearly');
           if (yrEl) {
             yrEl.title = `Projected from ${yp.avg_daily_kwh} kWh/day (${diffStr} vs ${yp.baseline_quote_kwh.toLocaleString()} kWh quote)`;
@@ -1880,7 +1858,7 @@
           setText('hdr-weather-desc', d.weather.current_weather_desc || '');
 
           setText('fore-tomorrow-icon', d.weather.tomorrow_icon || '🌤️');
-          setText('fore-tomorrow-yield', (d.weather.tomorrow_solar_kwh || 0).toFixed(1)); setText('kpi-pv-today-est', `${(d.weather.today_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-today-yield', `${(d.weather.today_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-tomorrow-yield', `${(d.weather.tomorrow_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-weather-desc', `${d.weather.tomorrow_weather_desc || 'Clear'} ${d.weather.tomorrow_icon || '☀️'}`);
+          setText('fore-tomorrow-yield', (d.weather.tomorrow_solar_kwh || 0).toFixed(1)); setText('kpi-pv-today-est', `${(d.weather.today_solar_kwh || 0).toFixed(1)} kWh`);
           setText('fore-tomorrow-desc', `Tomorrow's Yield · ${d.weather.tomorrow_weather_desc || 'Sunny'}`);
           setText('fore-tomorrow-temps', `${d.weather.tomorrow_temp_min_c}° / ${d.weather.tomorrow_temp_max_c}°C`);
           setText('fore-today-yield', `${(d.weather.today_solar_kwh || 0).toFixed(1)} kWh`);
