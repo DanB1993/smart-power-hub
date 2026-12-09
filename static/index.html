@@ -377,12 +377,16 @@
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0">
               <div>
-                <div style="font-size:0.74rem;color:var(--text-muted)">Tomorrow Yield</div>
-                <div class="mono" style="font-size:1.35rem;font-weight:700;color:var(--solar)" id="overview-summary-tomorrow-yield">--.- kWh</div>
+                <div style="font-size:0.74rem;color:var(--text-muted)">Today Est</div>
+                <div class="mono" style="font-size:1.35rem;font-weight:700;color:var(--solar)" id="overview-summary-today-yield">--.- kWh</div>
+              </div>
+              <div>
+                <div style="font-size:0.74rem;color:var(--text-muted)">Tomorrow</div>
+                <div class="mono" style="font-size:1.1rem;font-weight:600;color:var(--text)" id="overview-summary-tomorrow-yield">--.- kWh</div>
               </div>
               <div>
                 <div style="font-size:0.74rem;color:var(--text-muted)">Weather</div>
-                <div style="font-size:1.15rem;font-weight:600;color:var(--text)" id="overview-summary-weather-desc">Clear ☀️</div>
+                <div style="font-size:1.05rem;font-weight:600;color:var(--text)" id="overview-summary-weather-desc">Clear ☀️</div>
               </div>
             </div>
           </div>
@@ -1876,7 +1880,7 @@
           setText('hdr-weather-desc', d.weather.current_weather_desc || '');
 
           setText('fore-tomorrow-icon', d.weather.tomorrow_icon || '🌤️');
-          setText('fore-tomorrow-yield', (d.weather.tomorrow_solar_kwh || 0).toFixed(1)); setText('overview-summary-tomorrow-yield', `${(d.weather.tomorrow_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-weather-desc', `${d.weather.tomorrow_weather_desc || 'Clear'} ${d.weather.tomorrow_icon || '☀️'}`);
+          setText('fore-tomorrow-yield', (d.weather.tomorrow_solar_kwh || 0).toFixed(1)); setText('overview-summary-today-yield', `${(d.weather.today_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-tomorrow-yield', `${(d.weather.tomorrow_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-weather-desc', `${d.weather.tomorrow_weather_desc || 'Clear'} ${d.weather.tomorrow_icon || '☀️'}`);
           setText('fore-tomorrow-desc', `Tomorrow's Yield · ${d.weather.tomorrow_weather_desc || 'Sunny'}`);
           setText('fore-tomorrow-temps', `${d.weather.tomorrow_temp_min_c}° / ${d.weather.tomorrow_temp_max_c}°C`);
           setText('fore-today-yield', `${(d.weather.today_solar_kwh || 0).toFixed(1)} kWh`);
