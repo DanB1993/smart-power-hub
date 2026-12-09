@@ -1461,13 +1461,22 @@ def poll_octopus_rates():
             start_window = high_slots[0]["from"]
             end_window = high_slots[-1]["to"]
             avg_win_rate = round(sum(s["rate_p_kwh"] for s in high_slots) / len(high_slots), 2)
+            try:
+                fin = calculate_daily_financials()
+                surplus_kwh = float((fin.get("bridging_analytics") or {}).get("surplus_kwh_at_offpeak", 0.0))
+            except Exception:
+                surplus_kwh = 0.0
+            with lock:
+                today_exported_kwh = float(latest_data.get("energy", {}).get("today", {}).get("grid_export_kwh", 0.0))
+            remaining_exportable = max(0.0, surplus_kwh - AUTO_EXPORT_SAFETY_BUFFER_KWH)
+            est_export_kwh = round(today_exported_kwh + remaining_exportable, 1)
             export_strategy = {
                 "recommended_window": f"{start_window} - {end_window}",
                 "avg_rate_p_kwh": avg_win_rate,
                 "peak_rate_p_kwh": max_rate,
-                "estimated_export_kwh": 4.5,
-                "potential_earnings_gbp": round((4.5 * avg_win_rate) / 100.0, 2),
-                "arbitrage_profit_gbp": round((4.5 * (avg_win_rate - 9.40)) / 100.0, 2),
+                "estimated_export_kwh": est_export_kwh,
+                "potential_earnings_gbp": round((est_export_kwh * avg_win_rate) / 100.0, 2),
+                "arbitrage_profit_gbp": round((est_export_kwh * (avg_win_rate - 9.40)) / 100.0, 2),
                 "has_tomorrow_rates": len(half_hourly_tomorrow) > 0,
             }
 
