@@ -206,7 +206,7 @@
             </div>
             <div class="metric-footer">
               <span>Today <strong class="mono" id="kpi-pv-today">0.0 kWh</strong></span>
-              <span></span>
+              <span>Est <strong class="mono" id="kpi-pv-today-est">-- kWh</strong></span>
             </div>
           </div>
 
@@ -1880,7 +1880,7 @@
           setText('hdr-weather-desc', d.weather.current_weather_desc || '');
 
           setText('fore-tomorrow-icon', d.weather.tomorrow_icon || '🌤️');
-          setText('fore-tomorrow-yield', (d.weather.tomorrow_solar_kwh || 0).toFixed(1)); setText('overview-summary-today-yield', `${(d.weather.today_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-tomorrow-yield', `${(d.weather.tomorrow_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-weather-desc', `${d.weather.tomorrow_weather_desc || 'Clear'} ${d.weather.tomorrow_icon || '☀️'}`);
+          setText('fore-tomorrow-yield', (d.weather.tomorrow_solar_kwh || 0).toFixed(1)); setText('kpi-pv-today-est', `${(d.weather.today_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-today-yield', `${(d.weather.today_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-tomorrow-yield', `${(d.weather.tomorrow_solar_kwh || 0).toFixed(1)} kWh`); setText('overview-summary-weather-desc', `${d.weather.tomorrow_weather_desc || 'Clear'} ${d.weather.tomorrow_icon || '☀️'}`);
           setText('fore-tomorrow-desc', `Tomorrow's Yield · ${d.weather.tomorrow_weather_desc || 'Sunny'}`);
           setText('fore-tomorrow-temps', `${d.weather.tomorrow_temp_min_c}° / ${d.weather.tomorrow_temp_max_c}°C`);
           setText('fore-today-yield', `${(d.weather.today_solar_kwh || 0).toFixed(1)} kWh`);
