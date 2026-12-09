@@ -270,7 +270,7 @@
               <span>Export <strong class="mono" id="kpi-grid-out">0.0 kWh</strong></span>
             </div>
             <div class="metric-footer" style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,0.06)">
-              <span>Est. Export <strong class="mono" id="kpi-grid-agile-est">-- kWh · £--</strong></span>
+              <span>Export <strong class="mono"><span id="kpi-grid-export-actual">0.0 kWh</span> / <span id="kpi-grid-agile-est">-- kWh / £--</span></strong></span>
               <button class="btn-add" style="font-size:0.68rem;padding:2px 7px" onclick="switchView('agile')">Tariffs ↗</button>
             </div>
           </div>
@@ -1726,6 +1726,7 @@
         document.getElementById('kpi-grid-bar').style.width = `${Math.min(100, Math.round((gridAbsW / 3700) * 100))}%`;
         setText('kpi-grid-in', `${d.energy.today.grid_import_kwh.toFixed(1)} kWh`);
         setText('kpi-grid-out', `${d.energy.today.grid_export_kwh.toFixed(1)} kWh`);
+        setText('kpi-grid-export-actual', `${d.energy.today.grid_export_kwh.toFixed(1)} kWh`);
 
         // Update Overview 3-column summary cards
         setText('overview-summary-pv', `${pvW} W`);
@@ -2026,7 +2027,7 @@
           const strat = agile.export_strategy || {};
           const estKwh = Number(strat.estimated_export_kwh || 0).toFixed(1);
           const estGbp = Number(strat.potential_earnings_gbp || 0).toFixed(2);
-          setText('kpi-grid-agile-est', `${estKwh} kWh · £${estGbp}`);
+          setText('kpi-grid-agile-est', `${estKwh} kWh / £${estGbp}`);
 
           setText('agile-peak-window', `Peak: ${agile.peak_window_today || '16:00 - 19:00'}`);
           if (agile.next_export_p_kwh != null && agile.next_rate_time) {
