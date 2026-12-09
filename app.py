@@ -2729,9 +2729,22 @@ def enforce_agile_auto_export():
 
     eff_min_rate = min(AUTO_EXPORT_MIN_RATE_P, 12.0) if in_late_flush else AUTO_EXPORT_MIN_RATE_P
     eff_start_surplus = 0.5 if in_late_flush else AUTO_EXPORT_SAFETY_BUFFER_KWH
-    eff_stop_surplus = 0.05 if in_late_flush else max(1.5, AUTO_EXPORT_SAFETY_BUFFER_KWH - 1.5)
+    eff_stop_surplus = 0.05 if in_late_flush else max(0.2, AUTO_EXPORT_SAFETY_BUFFER_KWH - 0.5)
     eff_min_soc = 10 if in_late_flush else 25
     eff_fd_soc = 10 if in_late_flush else 20
+
+    # Keep export_strategy.estimated_export_kwh live when safety buffer or today's export changes
+    with lock:
+        agile_out = latest_octopus.get("agile_outgoing", {})
+        strat = agile_out.get("export_strategy")
+        if isinstance(strat, dict):
+            today_exp = float(latest_data.get("energy", {}).get("today", {}).get("grid_export_kwh", 0.0))
+            rem_exp = max(0.0, surplus_kwh - AUTO_EXPORT_SAFETY_BUFFER_KWH)
+            est_exp = round(today_exp + rem_exp, 1)
+            avg_r = float(strat.get("avg_rate_p_kwh", 25.0))
+            strat["estimated_export_kwh"] = est_exp
+            strat["potential_earnings_gbp"] = round((est_exp * avg_r) / 100.0, 2)
+            strat["arbitrage_profit_gbp"] = round((est_exp * (avg_r - 9.40)) / 100.0, 2)
 
     # During 16:00-19:00 Peak Export, only export in the highest-priced remaining slots
     # based on how many 30-min slots (~1.8 kWh/slot at 3.6 kW) are needed to export surplus.
