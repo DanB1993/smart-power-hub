@@ -275,36 +275,6 @@
             </div>
           </div>
 
-          <!-- Octopus Tariff Savings & Cost -->
-          <div class="card card-savings">
-            <div class="metric-top">
-              <span class="metric-title" data-tooltip="Financial savings from solar self-consumption and battery shifting on Octopus Go vs standard grid rate (26p/kWh)">
-                <span class="metric-icon" style="background:#10b981"></span>
-                Octopus Savings
-              </span>
-              <span class="pill-tag mono" id="kpi-savings-rate-tag" data-tooltip="Live savings rate based on currently avoided grid peak costs">+0.0p/h</span>
-            </div>
-            <div class="metric-number mono" style="color:#10b981;display:flex;align-items:baseline;justify-content:space-between">
-              <div data-tooltip="Money saved today compared to standard 26p flat electricity tariff">
-                <span style="font-size:1.15rem;vertical-align:top;margin-right:2px">£</span><span id="kpi-saved-today">0.00</span>
-                <span style="font-size:0.75rem;font-weight:500;color:var(--text-muted);margin-left:4px">saved</span>
-              </div>
-              <div style="font-size:0.78rem;color:var(--text-secondary)" data-tooltip="Cumulative estimated savings from solar generation and battery load shifting">
-                Lifetime: <strong class="mono" id="kpi-saved-lifetime" style="color:#10b981">£0.00</strong>
-              </div>
-            </div>
-            <div class="bar-bg">
-              <div class="bar-fill" id="kpi-saved-bar" style="width:100%;background:linear-gradient(90deg, #10b981, #06b6d4)"></div>
-            </div>
-            <div class="metric-footer">
-              <span data-tooltip="Total electricity cost today, including overnight 9.4p charging and daily 48.9p standing charge">
-                Today Cost <strong class="mono" id="kpi-cost-today" style="color:var(--text)">£0.00</strong>
-              </span>
-              <span data-tooltip="Current electricity burn rate based on live house consumption and active tariff">
-                Burn <strong class="mono" id="kpi-cost-live" style="color:var(--text-secondary)">0.0p/h</strong>
-              </span>
-            </div>
-          </div>
         </section>
 
         <!-- Section: System Telemetry & Market Arbitrage -->
@@ -470,28 +440,60 @@
            VIEW 3: AGILE EXPORT & TARIFFS
            ========================================== -->
       <main id="view-agile" class="view">
-        <!-- Export Dispatch Recommendation Banner -->
-        <div id="agile-dispatch-banner" class="card" style="margin-bottom:16px;background:linear-gradient(135deg, rgba(236,72,153,0.12), rgba(168,85,247,0.08), var(--surface));border:1px solid rgba(236,72,153,0.35);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 18px">
-          <div style="display:flex;align-items:center;gap:12px">
-            <div style="width:42px;height:42px;border-radius:10px;background:rgba(236,72,153,0.18);display:flex;align-items:center;justify-content:center;color:#ec4899;font-size:1.3rem;box-shadow:0 0 12px rgba(236,72,153,0.25)">🚀</div>
-            <div>
-              <div style="font-weight:700;font-size:0.95rem;color:var(--text);display:flex;align-items:center;gap:8px">
-                <span>Peak Export Dispatch Recommendation</span>
-                <span class="pill-tag mono" id="agile-plan-status" style="color:#ec4899;border-color:rgba(236,72,153,0.35);font-size:0.68rem">Arbitrage Ready</span>
+        <!-- Top Hero Row: Octopus Savings + Peak Export Dispatch -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));gap:16px;margin-bottom:16px">
+          <!-- Octopus Tariff Savings & Cost -->
+          <div class="card card-savings" style="border-top:3px solid #10b981">
+            <div class="metric-top">
+              <span class="metric-title" data-tooltip="Financial savings from solar self-consumption and battery shifting on Octopus Go vs standard grid rate (26p/kWh)">
+                <span class="metric-icon" style="background:#10b981"></span>
+                Octopus Savings
+              </span>
+              <span class="pill-tag mono" id="kpi-savings-rate-tag" data-tooltip="Live savings rate based on currently avoided grid peak costs">+0.0p/h</span>
+            </div>
+            <div class="metric-number mono" style="color:#10b981;display:flex;align-items:baseline;justify-content:space-between">
+              <div data-tooltip="Money saved today compared to standard 26p flat electricity tariff">
+                <span style="font-size:1.15rem;vertical-align:top;margin-right:2px">£</span><span id="kpi-saved-today">0.00</span>
+                <span style="font-size:0.75rem;font-weight:500;color:var(--text-muted);margin-left:4px">saved</span>
               </div>
-              <div style="color:var(--text-secondary);font-size:0.78rem;margin-top:2px" id="agile-plan-desc">
-                Discharge battery during peak slot to maximize wholesale revenue against 9.4p night charge.
+              <div style="font-size:0.78rem;color:var(--text-secondary)" data-tooltip="Cumulative estimated savings from solar generation and battery load shifting">
+                Lifetime: <strong class="mono" id="kpi-saved-lifetime" style="color:#10b981">£0.00</strong>
               </div>
+            </div>
+            <div class="bar-bg">
+              <div class="bar-fill" id="kpi-saved-bar" style="width:100%;background:linear-gradient(90deg, #10b981, #06b6d4)"></div>
+            </div>
+            <div class="metric-footer">
+              <span data-tooltip="Total electricity cost today, including overnight 9.4p charging and daily 48.9p standing charge">
+                Today Cost <strong class="mono" id="kpi-cost-today" style="color:var(--text)">£0.00</strong>
+              </span>
+              <span data-tooltip="Current electricity burn rate based on live house consumption and active tariff">
+                Burn <strong class="mono" id="kpi-cost-live" style="color:var(--text-secondary)">0.0p/h</strong>
+              </span>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:16px">
-            <div style="text-align:right">
-              <div style="font-size:0.72rem;color:var(--text-muted)">Recommended Window</div>
-              <div class="mono" id="agile-plan-window" style="font-size:1.15rem;font-weight:700;color:#ec4899">--:-- - --:--</div>
+
+          <!-- Export Dispatch Recommendation Card -->
+          <div id="agile-dispatch-banner" class="card" style="background:linear-gradient(135deg, rgba(236,72,153,0.12), rgba(168,85,247,0.08), var(--surface));border:1px solid rgba(236,72,153,0.35);border-top:3px solid #ec4899;display:flex;flex-direction:column;justify-content:space-between;gap:12px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+              <div style="display:flex;align-items:center;gap:10px">
+                <div style="width:36px;height:36px;border-radius:9px;background:rgba(236,72,153,0.18);display:flex;align-items:center;justify-content:center;color:#ec4899;font-size:1.15rem">🚀</div>
+                <div style="font-weight:700;font-size:0.95rem;color:var(--text)">Peak Export Dispatch</div>
+              </div>
+              <span class="pill-tag mono" id="agile-plan-status" style="color:#ec4899;border-color:rgba(236,72,153,0.35);font-size:0.68rem">Arbitrage Ready</span>
             </div>
-            <div style="text-align:right">
-              <div style="font-size:0.72rem;color:var(--text-muted)">Est. Profit (4.5 kWh)</div>
-              <div class="mono" id="agile-plan-profit" style="font-size:1.15rem;font-weight:700;color:var(--battery)">+£0.00</div>
+            <div style="color:var(--text-secondary);font-size:0.78rem" id="agile-plan-desc">
+              Discharge battery during peak slot to maximize wholesale revenue against 9.4p night charge.
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06)">
+              <div>
+                <div style="font-size:0.7rem;color:var(--text-muted)">Recommended Window</div>
+                <div class="mono" id="agile-plan-window" style="font-size:1.1rem;font-weight:700;color:#ec4899">--:-- - --:--</div>
+              </div>
+              <div style="text-align:right">
+                <div style="font-size:0.7rem;color:var(--text-muted)">Est. Profit (4.5 kWh)</div>
+                <div class="mono" id="agile-plan-profit" style="font-size:1.1rem;font-weight:700;color:var(--battery)">+£0.00</div>
+              </div>
             </div>
           </div>
         </div>
