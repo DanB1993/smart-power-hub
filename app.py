@@ -3904,8 +3904,14 @@ def poll_inverter_once(read_static=False):
     except Exception:
         pass
 
-    # Use telemetry integration if available for sub-0.1 kWh precision; fallback to inverter registers
-    actual_today_solar = round(computed_today_solar_kwh, 2) if computed_today_solar_kwh > 0 else (solar_yield_today if solar_yield_today > 0 else pv_energy_today)
+    # Use telemetry integration if available for sub-0.1 kWh precision (resets cleanly to 0.0 at midnight);
+    # only fallback to inverter registers if no telemetry rows exist for today yet.
+    has_today_pv_telemetry = False
+    try:
+        has_today_pv_telemetry = len(pv_rows) > 0
+    except NameError:
+        pass
+    actual_today_solar = round(computed_today_solar_kwh, 2) if has_today_pv_telemetry else (solar_yield_today if solar_yield_today > 0 else pv_energy_today)
 
     if battery_power_raw < -10:
         battery_Direction = "Charging"
