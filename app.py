@@ -94,7 +94,7 @@ WORK_MODE_MAP = {
     5: "Force Discharge",
 }
 
-lock = threading.Lock()
+lock = threading.RLock()
 latest_data = {
     "status": "initializing",
     "last_updated": None,
