@@ -4176,12 +4176,22 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
 
         if parsed.path == "/api/live":
-            ai_data = generate_energy_insights()
-            with lock:
+            global latest_live_response_cache
+            if not lock.acquire(timeout=0.5):
+                if "latest_live_response_cache" in globals() and latest_live_response_cache:
+                    self.send_json(latest_live_response_cache)
+                    return
+            try:
+                ai_data = generate_energy_insights()
                 data_copy = dict(latest_data)
                 octo_copy = dict(latest_octopus)
                 weather_copy = dict(latest_weather)
                 adapt_copy = dict(latest_adaptive)
+            finally:
+                try:
+                    lock.release()
+                except RuntimeError:
+                    pass
 
             if isinstance(octo_copy.get("agile_outgoing"), dict):
                 octo_copy["agile_outgoing"] = dict(octo_copy["agile_outgoing"])
@@ -4213,6 +4223,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             data_copy["weather"] = weather_copy
             data_copy["financials"] = calculate_daily_financials()
             data_copy["ai_insight"] = ai_data
+            latest_live_response_cache = data_copy
             self.send_json(data_copy)
             return
 
