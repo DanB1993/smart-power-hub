@@ -1963,12 +1963,20 @@ def calculate_daily_financials():
             eta_clock = datetime.fromtimestamp(eta_dt).strftime("%H:%M")
             h = mins_to_full // 60
             m = mins_to_full % 60
+            bms_max_chg_a = float(latest_data.get("battery", {}).get("bms_max_charge_a", 40.0) or 40.0)
+            is_cv_balancing = (soc_pct >= 95 and bms_max_chg_a <= 10.0)
+            eta_prefix = "~" if is_cv_balancing else ""
+            time_str = f"{h}h {m}m" if h > 0 else f"{m}m"
             battery_countdown = {
                 "mode": "charging",
-                "label": f"Full in {h}h {m}m",
+                "label": f"Full in {eta_prefix}{time_str}" + (" (CV)" if is_cv_balancing else ""),
                 "eta_minutes": mins_to_full,
                 "eta_clock": eta_clock,
-                "detail": f"Charging at {chg_w}W · full at {eta_clock}",
+                "detail": (
+                    f"BMS balancing at {chg_w}W · ~{eta_clock}"
+                    if is_cv_balancing
+                    else f"Charging at {chg_w}W · full at {eta_clock}"
+                ),
             }
     else:
         if soc_pct <= min_soc_pct:
