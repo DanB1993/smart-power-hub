@@ -132,38 +132,38 @@
           </div>
         </div>
 
-        <div class="topbar-meta">
-          <div class="meta-chip">
-            <span class="mono" id="hdr-model" style="font-size:0.74rem">H1-3.7-E-G2</span>
+        <div class="topbar-meta" style="gap:8px;flex-wrap:wrap;align-items:center">
+          <div class="meta-chip" style="padding:5px 10px;font-size:0.74rem;gap:6px">
+            <span class="mono" id="hdr-model" style="color:var(--text-secondary)">H1-3.7-E-G2</span>
             <span class="dot-sep"></span>
-            <span id="hdr-workmode">Self-Use</span>
+            <span id="hdr-workmode" style="font-weight:600">Self-Use</span>
             <span class="dot-sep"></span>
-            <span id="hdr-state" style="color:var(--battery)">On-Grid</span>
+            <span id="hdr-state" style="color:var(--battery);font-weight:600">On-Grid</span>
           </div>
 
-          <div class="meta-chip" id="hdr-octopus">
-            <span>Octopus Go:</span>
+          <div class="meta-chip" id="hdr-octopus" style="padding:5px 10px;font-size:0.74rem;gap:6px">
+            <span style="color:var(--text-muted)">Go</span>
             <strong class="mono" id="hdr-octo-rate">--.-p</strong>
             <span class="pill-tag mono" id="hdr-octo-pill" style="font-size:0.65rem;padding:1px 6px">Peak</span>
           </div>
 
-          <div class="meta-chip" id="hdr-weather">
+          <div class="meta-chip" id="hdr-weather" style="padding:5px 10px;font-size:0.74rem;gap:5px">
             <span id="hdr-weather-icon">🌤️</span>
-            <span class="mono" id="hdr-weather-temp">--°C</span>
-            <span id="hdr-weather-desc" style="color:var(--text-muted)">--</span>
+            <span class="mono" id="hdr-weather-temp" style="font-weight:600">--°C</span>
+            <span id="hdr-weather-desc" style="color:var(--text-muted);display:none">--</span>
           </div>
 
           <!-- Holiday Mode Header Indicator / Quick Toggle -->
-          <button id="hdr-holiday-chip" class="meta-chip" onclick="switchView('devices')" title="Click to view Holiday Mode settings" style="cursor:pointer;border:1px solid var(--border);transition:all 0.2s;background:var(--surface)">
-            <span style="font-size:0.85rem">🌴</span>
-            <span style="font-size:0.74rem;font-weight:600" id="hdr-holiday-label">Holiday: Off</span>
+          <button id="hdr-holiday-chip" class="meta-chip" onclick="switchView('devices')" title="Holiday Mode settings" style="cursor:pointer;border:1px solid var(--border);transition:all 0.2s;background:var(--surface);padding:5px 10px;font-size:0.74rem;gap:5px">
+            <span style="font-size:0.8rem">🌴</span>
+            <span style="font-weight:600" id="hdr-holiday-label">Off</span>
           </button>
 
           <!-- Polling Countdown -->
-          <div class="status-bar">
+          <div class="status-bar" style="padding:5px 10px;font-size:0.74rem;gap:6px;border-radius:999px;border:1px solid var(--border);background:var(--surface)">
             <span class="live-dot" id="status-dot"></span>
-            <span class="mono" id="last-updated-txt">--:--:--</span>
-            <span style="color:var(--border-hover)">|</span>
+            <span class="mono" id="last-updated-txt" style="color:var(--text-secondary)">--:--:--</span>
+            <span class="dot-sep"></span>
             <span class="mono" id="countdown" style="color:var(--text-muted)">10s</span>
           </div>
         </div>
