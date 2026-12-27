@@ -55,6 +55,24 @@ AUTO_EXPORT_MIN_RATE_P = float(app_config.get("tariff", {}).get("auto_export_min
 AUTO_EXPORT_SAFETY_BUFFER_KWH = float(app_config.get("tariff", {}).get("auto_export_safety_buffer_kwh", 1.5))
 auto_export_active = False
 auto_export_last_cloud_sync_ts = 0.0
+AXLE_API_TOKEN = os.environ.get("AXLE_API_TOKEN", app_config.get("axle", {}).get("api_token", ""))
+AXLE_ENABLED = bool(app_config.get("axle", {}).get("enabled", True))
+axle_event_active = False
+axle_last_poll_ts = 0.0
+latest_axle = {
+    "status": "configured" if AXLE_API_TOKEN else "not_configured",
+    "enabled": AXLE_ENABLED,
+    "has_token": bool(AXLE_API_TOKEN),
+    "event_state": "no_event",
+    "active": False,
+    "start_time": None,
+    "end_time": None,
+    "import_export": None,
+    "updated_at": None,
+    "dynamic_min_soc_pct": 15,
+    "last_fetched": None,
+    "error": None,
+}
 LATITUDE = float(os.environ.get("LATITUDE", str(app_config.get("location", {}).get("latitude", 51.5074))))
 LONGITUDE = float(os.environ.get("LONGITUDE", str(app_config.get("location", {}).get("longitude", -0.1278))))
 TAPO_DEFAULT_IP = os.environ.get("TAPO_IP", "192.168.1.200")
@@ -1015,11 +1033,34 @@ def calculate_adaptive_target_soc(tomorrow_solar_kwh):
     net_overnight_headroom_needed = round(net_overnight_headroom_needed, 2)
     ml["net_overnight_headroom_needed_kwh"] = net_overnight_headroom_needed
 
-    # 5. Decision Matrix with User Safety Buffer:
+    # 5. Decision Matrix with User Safety Buffer & Agile Export Arbitrage Override:
     buffer_pct = max(0, min(30, ADAPTIVE_BUFFER_PCT))
     ml["applied_buffer_pct"] = buffer_pct
 
-    if net_overnight_headroom_needed >= 0.3:
+    with lock:
+        off_peak_rate_p = float(latest_octopus.get("off_peak_rate_p_kwh", 9.40))
+        tomorrow_export_slots = list(latest_octopus.get("agile_outgoing", {}).get("half_hourly_tomorrow") or [])
+    tomorrow_peak_slots = [s for s in tomorrow_export_slots if "16:00" <= s.get("from", "") < "19:00"]
+    tomorrow_peak_export_p = max(
+        (float(s.get("rate_p_kwh", 0.0)) for s in (tomorrow_peak_slots or tomorrow_export_slots)),
+        default=0.0,
+    )
+    # Break-even cost after ~88% AC round-trip efficiency, plus 4p/kWh minimum margin (or user's auto-export floor)
+    arbitrage_threshold_p = round(max((off_peak_rate_p / 0.88) + 4.0, float(AUTO_EXPORT_MIN_RATE_P)), 2)
+    agile_arbitrage_override = (
+        bool(AUTO_EXPORT_ENABLED)
+        and bool(tomorrow_export_slots)
+        and tomorrow_peak_export_p >= arbitrage_threshold_p
+    )
+    ml["tomorrow_peak_export_p"] = round(tomorrow_peak_export_p, 2)
+    ml["arbitrage_threshold_p"] = arbitrage_threshold_p
+    ml["agile_arbitrage_override"] = agile_arbitrage_override
+
+    if agile_arbitrage_override:
+        target_soc = 100
+        headroom_kwh = 0.0
+        ml["raw_target_soc"] = 100
+    elif net_overnight_headroom_needed >= 0.3:
         # Cap headroom reservation to not drop battery below 40% (ensuring evening peak security)
         headroom_kwh = min(net_overnight_headroom_needed, bat_usable_kwh * 0.60)
         raw_target_soc = int(round(100 - (headroom_kwh / bat_total_kwh) * 100))
@@ -1619,11 +1660,11 @@ def get_calibrated_solar_factor():
         conn.close()
 
         if rows and len(rows) >= 2:
-            ratios = [kwh / rad for rad, kwh in rows if rad > 0]
+            ratios = sorted([kwh / rad for rad, kwh in rows if rad > 0])
             if ratios:
-                # Weighted average favoring the most recent 7 days
-                weights = [1.0 / (i + 1) for i in range(len(ratios))]
-                learned_factor = sum(r * w for r, w in zip(ratios, weights)) / sum(weights)
+                # Outlier-robust trimmed mean: drop lowest and highest ratio when enough history exists
+                trimmed = ratios[1:-1] if len(ratios) >= 5 else ratios
+                learned_factor = sum(trimmed) / len(trimmed)
                 # Clamp within realistic physical boundaries for a 3.7kWp system (0.35 to 0.90)
                 return round(max(0.35, min(0.90, learned_factor)), 3)
     except Exception as e:
@@ -1652,7 +1693,7 @@ def poll_weather_forecast():
     now_dt = datetime.now()
     doy = now_dt.timetuple().tm_yday
 
-    # Primary: Open-Meteo
+    # Primary: Open-Meteo (with 1 retry to avoid transient flips to Met.no)
     url_om = (
         f"https://api.open-meteo.com/v1/forecast?latitude={LATITUDE}&longitude={LONGITUDE}"
         "&current=temperature_2m,weathercode,cloudcover"
@@ -1661,11 +1702,23 @@ def poll_weather_forecast():
         "&timezone=Europe%2FLondon&forecast_days=3"
     )
 
+    weather_source = "open-meteo"
     try:
         try:
-            req = urllib.request.Request(url_om, headers={"User-Agent": "SmartPowerDashboard/2.0 (contact: user@example.com)"})
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+            data = None
+            last_om_err = None
+            for attempt in range(2):
+                try:
+                    req = urllib.request.Request(url_om, headers={"User-Agent": "SmartPowerDashboard/2.0 (contact: user@example.com)"})
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                    break
+                except Exception as _e:
+                    last_om_err = _e
+                    if attempt == 0:
+                        time.sleep(1.0)
+            if data is None:
+                raise last_om_err
 
             current = data.get("current", {})
             daily = data.get("daily", {})
@@ -1720,7 +1773,15 @@ def poll_weather_forecast():
                 })
 
         except Exception as e_om:
-            # Fallback to Norwegian Meteorological Institute (Met.no) when Open-Meteo is overloaded
+            # Keep the last good Open-Meteo forecast for up to 3 hours before falling back to Met.no
+            last_ok_ts = getattr(poll_weather_forecast, "_last_om_ok", 0.0)
+            if last_ok_ts and (time.time() - last_ok_ts) < 10800 and latest_weather.get("status") == "online":
+                print(f"[Weather] Open-Meteo temporarily failed ({e_om}); keeping cached Open-Meteo forecast to avoid model jump.")
+                return
+
+            # Fallback to Norwegian Meteorological Institute (Met.no) when Open-Meteo is unavailable
+            print(f"[Weather] Open-Meteo failed ({e_om}); falling back to Met.no.")
+            weather_source = "met.no"
             try:
                 url_met = f"https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={LATITUDE}&lon={LONGITUDE}"
                 req_met = urllib.request.Request(url_met, headers={"User-Agent": "SmartPowerDashboard/2.0 (contact: user@example.com)"})
@@ -1789,8 +1850,26 @@ def poll_weather_forecast():
                 print(f"[Weather Dual-Provider Error] OM: {e_om} | Met.no: {e_met}")
                 return
 
+        if weather_source == "open-meteo":
+            poll_weather_forecast._last_om_ok = time.time()
+
+        # Anchor today's forecast to actual generation so far + remaining hourly forecast (when available)
+        try:
+            actual_today_kwh = float(latest_inverter.get("pv_yield_today_kwh") or latest_inverter.get("today_pv_kwh") or 0.0)
+        except Exception:
+            actual_today_kwh = 0.0
+        if actual_today_kwh > 0.0 and hourly_forecast:
+            today_abbr = now_dt.strftime("%a")
+            remaining_kwh = sum(
+                max(0.0, float(h.get("watts", 0))) / 1000.0
+                for h in hourly_forecast
+                if h.get("date") == today_abbr
+            )
+            today_predicted_kwh = round(actual_today_kwh + remaining_kwh, 1)
+
         with lock:
             latest_weather["status"] = "online"
+            latest_weather["source"] = weather_source
             latest_weather["current_temp_c"] = round(curr_temp, 1)
             latest_weather["current_weathercode"] = curr_code
             latest_weather["current_weather_desc"] = curr_desc
@@ -2675,10 +2754,178 @@ def enforce_daytime_solar_battery_charging():
         set_foxess_battery_reserves(min_soc=10, max_soc=100, max_charge_a=40.0)
 
 
+def _parse_axle_ts(ts_str):
+    if not ts_str:
+        return None
+    try:
+        s = str(ts_str).strip()
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        return datetime.fromisoformat(s)
+    except Exception:
+        return None
+
+
+def get_axle_dynamic_min_soc_pct():
+    """Calculate minimum SoC reserve for Axle export events based on predicted evening usage."""
+    try:
+        fin = calculate_daily_financials()
+        bridging = fin.get("bridging_analytics", {}) if isinstance(fin, dict) else {}
+        demand_kwh = float(bridging.get("predicted_evening_demand_kwh", 1.5))
+    except Exception:
+        demand_kwh = 1.5
+    # 10% hard battery floor + predicted evening usage (9.84 kWh gross capacity)
+    soc_needed = 10.0 + (demand_kwh / 9.84) * 100.0
+    return int(max(10, min(60, round(soc_needed))))
+
+
+def fetch_axle_event(force=False):
+    """Poll Axle Energy Self-Dispatch endpoint every 10 minutes."""
+    global axle_last_poll_ts
+    now_ts = time.time()
+    if not force and (now_ts - axle_last_poll_ts) < 600:
+        return
+    axle_last_poll_ts = now_ts
+
+    if not AXLE_API_TOKEN:
+        with lock:
+            latest_axle.update({
+                "status": "not_configured",
+                "enabled": AXLE_ENABLED,
+                "has_token": False,
+                "event_state": "no_event",
+                "error": None,
+            })
+        return
+
+    try:
+        req = urllib.request.Request(
+            "https://api.axle.energy/vpp/home-assistant/event",
+            headers={
+                "Authorization": f"Bearer {AXLE_API_TOKEN}",
+                "Accept": "application/json",
+                "User-Agent": "smart-power-dashboard/1.0",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        start_s = payload.get("start_time")
+        end_s = payload.get("end_time")
+        direction = (payload.get("import_export") or "").lower() or None
+        updated_at = payload.get("updated_at")
+        now_utc = datetime.now(timezone.utc)
+        start_dt = _parse_axle_ts(start_s)
+        end_dt = _parse_axle_ts(end_s)
+        if start_dt and end_dt:
+            if start_dt <= now_utc < end_dt:
+                ev_state = "active"
+            elif now_utc < start_dt:
+                ev_state = "upcoming"
+            else:
+                ev_state = "no_event"
+        else:
+            ev_state = "no_event"
+
+        dyn_min_soc = get_axle_dynamic_min_soc_pct()
+        with lock:
+            latest_axle.update({
+                "status": "online",
+                "enabled": AXLE_ENABLED,
+                "has_token": True,
+                "event_state": ev_state,
+                "start_time": start_s if ev_state != "no_event" else None,
+                "end_time": end_s if ev_state != "no_event" else None,
+                "import_export": direction if ev_state != "no_event" else None,
+                "updated_at": updated_at,
+                "dynamic_min_soc_pct": dyn_min_soc,
+                "last_fetched": datetime.now().strftime("%H:%M:%S"),
+                "error": None,
+            })
+    except Exception as e:
+        with lock:
+            latest_axle.update({
+                "status": "error",
+                "enabled": AXLE_ENABLED,
+                "has_token": True,
+                "error": str(e),
+                "last_fetched": datetime.now().strftime("%H:%M:%S"),
+            })
+        print(f"[Axle Energy Poll Error] {e}")
+
+
+def enforce_axle_dispatch():
+    """Execute Axle Energy Self-Dispatch events, overriding normal Agile logic while active."""
+    global axle_event_active
+    fetch_axle_event()
+    with lock:
+        ev = dict(latest_axle)
+        soc = int(latest_data.get("battery", {}).get("soc_pct", 0) or 0)
+
+    if not AXLE_ENABLED or not AXLE_API_TOKEN or ev.get("status") != "online":
+        if axle_event_active:
+            print("[Axle Energy] Disabling dispatch (disabled/unconfigured) -> Restoring Self-Use.")
+            set_foxess_remote_power(False)
+            set_foxess_cloud_force_discharge(False)
+            set_foxess_work_mode(0)
+            axle_event_active = False
+            with lock:
+                latest_axle["active"] = False
+        return
+
+    now_utc = datetime.now(timezone.utc)
+    start_dt = _parse_axle_ts(ev.get("start_time"))
+    end_dt = _parse_axle_ts(ev.get("end_time"))
+    is_now_active = bool(start_dt and end_dt and start_dt <= now_utc < end_dt)
+    direction = ev.get("import_export") or "export"
+    dyn_min_soc = get_axle_dynamic_min_soc_pct()
+
+    with lock:
+        latest_axle["dynamic_min_soc_pct"] = dyn_min_soc
+        if is_now_active:
+            latest_axle["event_state"] = "active"
+
+    if is_now_active:
+        if direction == "export":
+            if soc > dyn_min_soc:
+                if not axle_event_active:
+                    print(f"[Axle Energy] Starting EXPORT event! SoC={soc}% > dynamic min {dyn_min_soc}%.")
+                    set_foxess_work_mode(2)
+                    set_foxess_remote_power(True, 3600)
+                    axle_event_active = True
+                    with lock:
+                        latest_axle["active"] = True
+            else:
+                if axle_event_active:
+                    print(f"[Axle Energy] Reached dynamic min SoC ({soc}% <= {dyn_min_soc}%) -> Restoring Self-Use.")
+                    set_foxess_remote_power(False)
+                    set_foxess_work_mode(0)
+                    axle_event_active = False
+                    with lock:
+                        latest_axle["active"] = False
+        elif direction == "import":
+            if not axle_event_active:
+                print(f"[Axle Energy] Starting IMPORT event! SoC={soc}%.")
+                set_foxess_work_mode(1)
+                axle_event_active = True
+                with lock:
+                    latest_axle["active"] = True
+    else:
+        if axle_event_active:
+            print("[Axle Energy] Event ended -> Restoring Self-Use.")
+            set_foxess_remote_power(False)
+            set_foxess_cloud_force_discharge(False)
+            set_foxess_work_mode(0)
+            axle_event_active = False
+            with lock:
+                latest_axle["active"] = False
+
+
 def enforce_agile_auto_export():
     """Automatically trigger Force Discharge during high-rate Agile Outgoing slots
     when Bridging Analytics confirms enough spare capacity above the safety buffer to reach off-peak."""
     global auto_export_active, auto_export_last_cloud_sync_ts
+    if axle_event_active:
+        return
     now = datetime.now()
     cur_mins = now.hour * 60 + now.minute
 
@@ -2753,6 +3000,16 @@ def enforce_agile_auto_export():
             strat["estimated_export_kwh"] = est_exp
             strat["potential_earnings_gbp"] = round((est_exp * avg_r) / 100.0, 2)
             strat["arbitrage_profit_gbp"] = round((est_exp * (avg_r - 9.40)) / 100.0, 2)
+            all_peak_slots = [s for s in (agile_out.get("half_hourly_rates") or []) if "16:00" <= s.get("from", "") < "19:00"]
+            if all_peak_slots and rem_exp > 0.0:
+                p_slots_needed = max(1, math.ceil(rem_exp / 1.8))
+                top_p_slots = sorted(all_peak_slots, key=lambda s: float(s.get("rate_p_kwh", 0.0)), reverse=True)[:p_slots_needed]
+                top_p_slots.sort(key=lambda s: s.get("from", ""))
+                strat["planned_slots"] = top_p_slots
+                strat["planned_slots_count"] = len(top_p_slots)
+            else:
+                strat["planned_slots"] = []
+                strat["planned_slots_count"] = 0
 
     # During 16:00-19:00 Peak Export, only export in the highest-priced remaining slots
     # based on how many 30-min slots (~1.8 kWh/slot at 3.6 kW) are needed to export surplus.
@@ -2763,13 +3020,13 @@ def enforce_agile_auto_export():
         cur_slot_str = f"{now.hour:02d}:{'30' if now.minute >= 30 else '00'}"
         rem_peak_slots = [
             s for s in hh_rates
-            if cur_slot_str <= s.get("time", "") < "19:00"
+            if cur_slot_str <= s.get("from", "") < "19:00"
         ]
         if rem_peak_slots:
             exportable_kwh = max(0.0, surplus_kwh - eff_stop_surplus)
             slots_needed = max(1, math.ceil(exportable_kwh / 1.8))
-            top_slots = sorted(rem_peak_slots, key=lambda s: float(s.get("rate_p", 0.0)), reverse=True)[:slots_needed]
-            top_times = {s.get("time") for s in top_slots}
+            top_slots = sorted(rem_peak_slots, key=lambda s: float(s.get("rate_p_kwh", 0.0)), reverse=True)[:slots_needed]
+            top_times = {s.get("from") for s in top_slots}
             in_best_peak_slot = cur_slot_str in top_times
 
     if not auto_export_active:
@@ -4123,6 +4380,7 @@ def poller_loop():
             # Daytime watchdog to ensure solar surplus charges battery instead of exporting
             enforce_daytime_solar_battery_charging()
             # Agile Outgoing Auto-Export arbitrage
+            enforce_axle_dispatch()
             enforce_agile_auto_export()
         except Exception as e:
             print(f"[Maintenance Tasks Error] {e}")
@@ -4231,8 +4489,16 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             data_copy["weather"] = weather_copy
             data_copy["financials"] = calculate_daily_financials()
             data_copy["ai_insight"] = ai_data
+            with lock:
+                data_copy["axle"] = dict(latest_axle)
             latest_live_response_cache = data_copy
             self.send_json(data_copy)
+            return
+
+        if parsed.path == "/api/axle":
+            with lock:
+                axle_copy = dict(latest_axle)
+            self.send_json(axle_copy)
             return
 
         if parsed.path == "/api/devices":
@@ -4606,6 +4872,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             app_config["tariff"]["auto_export_min_rate_p"] = AUTO_EXPORT_MIN_RATE_P
             app_config["tariff"]["auto_export_safety_buffer_kwh"] = AUTO_EXPORT_SAFETY_BUFFER_KWH
             save_config(app_config)
+            enforce_axle_dispatch()
             enforce_agile_auto_export()
             self.send_json({
                 "ok": True,
@@ -4630,6 +4897,33 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             enabled = bool(body.get("enabled", False))
             res = set_holiday_mode(enabled)
             self.send_json({"ok": True, "holiday_mode": res})
+            return
+
+        if parsed.path == "/api/axle/config":
+            global AXLE_API_TOKEN, AXLE_ENABLED
+            if "enabled" in body:
+                AXLE_ENABLED = bool(body["enabled"])
+            if "api_token" in body:
+                tok = str(body["api_token"]).strip()
+                if tok:
+                    AXLE_API_TOKEN = tok
+            app_config.setdefault("axle", {})
+            app_config["axle"]["enabled"] = AXLE_ENABLED
+            if AXLE_API_TOKEN:
+                app_config["axle"]["api_token"] = AXLE_API_TOKEN
+            try:
+                save_config(app_config)
+            except Exception:
+                pass
+            with lock:
+                latest_axle["enabled"] = AXLE_ENABLED
+                latest_axle["has_token"] = bool(AXLE_API_TOKEN)
+                if AXLE_API_TOKEN and latest_axle["status"] == "not_configured":
+                    latest_axle["status"] = "configured"
+            threading.Thread(target=fetch_axle_event, kwargs={"force": True}, daemon=True).start()
+            with lock:
+                axle_copy = dict(latest_axle)
+            self.send_json({"ok": True, "axle": axle_copy})
             return
 
         self.send_json({"error": "Not found"}, status=404)
