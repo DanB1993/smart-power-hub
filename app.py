@@ -374,6 +374,27 @@ def init_db():
         )
         """
     )
+    # Axle Energy VPP event history table
+    c.execute(
+        """
+        CREATE TABLE IF NOT EXISTS axle_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_key TEXT UNIQUE,
+            date TEXT,
+            start_time TEXT,
+            end_time TEXT,
+            import_export TEXT,
+            start_soc_pct INTEGER,
+            end_soc_pct INTEGER,
+            min_soc_pct INTEGER,
+            exported_kwh REAL DEFAULT 0.0,
+            rate_gbp_kwh REAL DEFAULT 1.0,
+            estimated_gbp REAL DEFAULT 0.0,
+            status TEXT,
+            updated_at TEXT
+        )
+        """
+    )
     # Ensure is_essential column exists in shelly_plugs if migrating
     try:
         c.execute("ALTER TABLE shelly_plugs ADD COLUMN is_essential INTEGER DEFAULT 0")
@@ -2766,6 +2787,78 @@ def _parse_axle_ts(ts_str):
         return None
 
 
+def get_axle_events_history(limit=20):
+    """Fetch recent logged Axle Energy events from SQLite."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        c = conn.cursor()
+        c.execute(
+            "SELECT * FROM axle_events ORDER BY start_time DESC LIMIT ?",
+            (int(limit),),
+        )
+        rows = [dict(r) for r in c.fetchall()]
+        conn.close()
+        return rows
+    except Exception:
+        return []
+
+
+def get_axle_earnings_summary():
+    """Return today's and lifetime estimated Axle Energy VPP earnings."""
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("SELECT COALESCE(SUM(estimated_gbp), 0.0) FROM axle_events WHERE date = ?", (today_str,))
+        today_gbp = float(c.fetchone()[0] or 0.0)
+        c.execute("SELECT COALESCE(SUM(estimated_gbp), 0.0) FROM axle_events")
+        total_gbp = float(c.fetchone()[0] or 0.0)
+        conn.close()
+        return round(today_gbp, 2), round(total_gbp, 2)
+    except Exception:
+        return 0.0, 0.0
+
+
+def upsert_axle_event(start_time, end_time, direction, status, min_soc_pct=None, start_soc_pct=None, end_soc_pct=None, exported_kwh=None, rate_gbp_kwh=1.0):
+    """Insert or update an Axle Energy event row in SQLite."""
+    if not start_time or not end_time:
+        return
+    event_key = f"{start_time}|{end_time}"
+    date_str = str(start_time)[:10]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("SELECT id, start_soc_pct, exported_kwh FROM axle_events WHERE event_key = ?", (event_key,))
+        row = c.fetchone()
+        if row is None:
+            est_gbp = round((exported_kwh or 0.0) * rate_gbp_kwh, 2)
+            c.execute(
+                """
+                INSERT INTO axle_events (event_key, date, start_time, end_time, import_export, start_soc_pct, end_soc_pct, min_soc_pct, exported_kwh, rate_gbp_kwh, estimated_gbp, status, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (event_key, date_str, start_time, end_time, direction or "export", start_soc_pct, end_soc_pct, min_soc_pct, exported_kwh or 0.0, rate_gbp_kwh, est_gbp, status, now_iso),
+            )
+        else:
+            existing_start_soc = row[1] if row[1] is not None else start_soc_pct
+            exp_kwh = exported_kwh if exported_kwh is not None else row[2]
+            est_gbp = round((exp_kwh or 0.0) * rate_gbp_kwh, 2)
+            c.execute(
+                """
+                UPDATE axle_events
+                SET import_export = ?, start_soc_pct = ?, end_soc_pct = ?, min_soc_pct = ?, exported_kwh = ?, estimated_gbp = ?, status = ?, updated_at = ?
+                WHERE event_key = ?
+                """,
+                (direction or "export", existing_start_soc, end_soc_pct, min_soc_pct, exp_kwh or 0.0, est_gbp, status, now_iso, event_key),
+            )
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"[Axle DB Error] {e}")
+
+
 def get_axle_dynamic_min_soc_pct():
     """Calculate minimum SoC reserve for Axle export events based on predicted evening usage."""
     try:
@@ -4498,7 +4591,19 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/axle":
             with lock:
                 axle_copy = dict(latest_axle)
+            today_ax, total_ax = get_axle_earnings_summary()
+            axle_copy["today_earnings_gbp"] = today_ax
+            axle_copy["total_earnings_gbp"] = total_ax
             self.send_json(axle_copy)
+            return
+
+        if parsed.path == "/api/axle/events":
+            today_ax, total_ax = get_axle_earnings_summary()
+            self.send_json({
+                "events": get_axle_events_history(20),
+                "today_earnings_gbp": today_ax,
+                "total_earnings_gbp": total_ax,
+            })
             return
 
         if parsed.path == "/api/devices":
