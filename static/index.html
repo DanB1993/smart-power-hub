@@ -485,6 +485,7 @@
             <div style="color:var(--text-secondary);font-size:0.78rem" id="agile-plan-desc">
               Discharge battery during peak slot to maximize wholesale revenue against 9.4p night charge.
             </div>
+            <div id="agile-planned-slots-container" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px"></div>
             <div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06)">
               <div>
                 <div style="font-size:0.7rem;color:var(--text-muted)">Recommended Window</div>
@@ -521,6 +522,30 @@
               <span style="font-size:0.72rem;color:var(--text-muted)">kWh</span>
             </div>
             <button class="btn-add" id="btn-auto-export-toggle" onclick="toggleAutoExport()" style="font-size:0.78rem;padding:6px 12px">Enable Auto-Export</button>
+          </div>
+        </div>
+
+        <!-- Axle Energy VPP (Self-Dispatch) Card -->
+        <div class="card" style="margin-bottom:16px;padding:14px 18px;border-color:rgba(99,102,241,0.3);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+          <div>
+            <div style="font-weight:700;font-size:0.9rem;color:var(--text);display:flex;align-items:center;gap:8px">
+              <span>🔋 Axle Energy VPP (Self-Dispatch)</span>
+              <span class="pill-tag mono" id="axle-status-pill" style="font-size:0.68rem;color:var(--text-muted);border-color:var(--border)">Not Configured</span>
+            </div>
+            <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:2px" id="axle-event-desc">
+              Polls Axle every 10m. Overrides Agile auto-export during active VPP events down to usage-based min SoC.
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <div style="text-align:right">
+              <div style="font-size:0.68rem;color:var(--text-muted)">Dynamic Min SoC</div>
+              <div class="mono" id="axle-min-soc" style="font-size:0.9rem;font-weight:700;color:#818cf8">--%</div>
+            </div>
+            <div style="text-align:right">
+              <div style="font-size:0.68rem;color:var(--text-muted)">Event Window</div>
+              <div class="mono" id="axle-event-window" style="font-size:0.85rem;font-weight:600;color:var(--text)">None</div>
+            </div>
+            <button class="btn-add" id="btn-axle-toggle" onclick="toggleAxleDispatch()" style="font-size:0.78rem;padding:6px 12px">Enable Axle</button>
           </div>
         </div>
 
@@ -2058,7 +2083,55 @@
             setText('agile-plan-window', strat.recommended_window);
             setText('agile-plan-profit', `+£${strat.arbitrage_profit_gbp.toFixed(2)}`);
             setText('agile-plan-desc', `Discharge ~${strat.estimated_export_kwh} kWh at avg ${strat.avg_rate_p_kwh}p/kWh (peak ${strat.peak_rate_p_kwh}p). Net profit £${strat.arbitrage_profit_gbp.toFixed(2)} vs 9.4p charge.`);
+            const plannedEl = document.getElementById('agile-planned-slots-container');
+            if (plannedEl) {
+              const pSlots = Array.isArray(strat.planned_slots) ? strat.planned_slots : [];
+              if (pSlots.length > 0) {
+                plannedEl.innerHTML = pSlots.map(s => `
+                  <span class="mono" style="font-size:0.70rem;padding:2px 7px;border-radius:5px;background:rgba(236,72,153,0.14);border:1px solid rgba(236,72,153,0.32);color:#f472b6">
+                    ${s.from}-${s.to} · ${Number(s.rate_p_kwh).toFixed(1)}p
+                  </span>
+                `).join('');
+              } else {
+                plannedEl.innerHTML = '<span style="font-size:0.70rem;color:var(--text-muted)">No peak export slots planned today.</span>';
+              }
+            }
             const btnTmrw = document.getElementById('btn-curve-tomorrow');
+            if (d.axle) {
+              const ax = d.axle;
+              const pill = document.getElementById('axle-status-pill');
+              const btn = document.getElementById('btn-axle-toggle');
+              setText('axle-min-soc', `${ax.dynamic_min_soc_pct ?? '--'}%`);
+              if (pill) {
+                if (!ax.has_token) {
+                  pill.textContent = 'Not Configured';
+                  pill.style.color = 'var(--text-muted)';
+                } else if (ax.event_state === 'active') {
+                  pill.textContent = `ACTIVE ${(ax.import_export || 'EXPORT').toUpperCase()}`;
+                  pill.style.color = '#10b981';
+                } else if (ax.event_state === 'upcoming') {
+                  pill.textContent = 'Upcoming Event';
+                  pill.style.color = '#f59e0b';
+                } else if (ax.status === 'error') {
+                  pill.textContent = 'Error';
+                  pill.style.color = '#ef4444';
+                } else {
+                  pill.textContent = ax.enabled ? 'Ready (No Event)' : 'Paused';
+                  pill.style.color = ax.enabled ? '#818cf8' : 'var(--text-muted)';
+                }
+              }
+              if (ax.start_time && ax.end_time) {
+                const st = new Date(ax.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const et = new Date(ax.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                setText('axle-event-window', `${st} - ${et}`);
+              } else {
+                setText('axle-event-window', 'None');
+              }
+              if (btn) {
+                btn.textContent = ax.enabled ? 'Disable Axle' : 'Enable Axle';
+                btn.dataset.enabled = ax.enabled ? '1' : '0';
+              }
+            }
             if (btnTmrw) {
               btnTmrw.textContent = strat.has_tomorrow_rates ? 'Tomorrow Preview (Published)' : 'Tomorrow (Available ~16:00)';
             }
@@ -2889,6 +2962,20 @@
       } finally {
         btn.textContent = originalText;
         btn.disabled = false;
+      }
+    }
+
+    async function toggleAxleDispatch() {
+      const btn = document.getElementById('btn-axle-toggle');
+      const currentlyEnabled = btn && btn.dataset.enabled === '1';
+      try {
+        await fetch('/api/axle/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !currentlyEnabled }),
+        });
+      } catch (e) {
+        console.error('Axle toggle failed:', e);
       }
     }
 
