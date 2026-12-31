@@ -3047,6 +3047,8 @@ def enforce_agile_auto_export():
     slot_hhmm = f"{now.hour:02d}:{'00' if now.minute < 30 else '30'}"
     with lock:
         soc = latest_data.get("battery", {}).get("soc_pct", 0)
+        bat_temp_c = float(latest_data.get("battery", {}).get("temp_c", 20.0) or 20.0)
+        tmrw_min_c = latest_weather.get("tomorrow_temp_min_c")
         work_mode = latest_data.get("system_state", {}).get("work_mode_code", 0)
         agile_out = latest_octopus.get("agile_outgoing", {})
         curr_export_p = agile_out.get("current_export_p_kwh", 0.0)
@@ -3055,6 +3057,20 @@ def enforce_agile_auto_export():
                 curr_export_p = float(slot["rate_p_kwh"])
                 agile_out["current_export_p_kwh"] = round(curr_export_p, 2)
                 break
+
+    # Cold-weather guard: pause Agile auto-export if battery is cold (<12°C) or overnight low <5°C
+    # to avoid BMS-throttled overnight charging leaving the house short the next day.
+    cold_bat = bat_temp_c < 12.0
+    cold_forecast = tmrw_min_c is not None and float(tmrw_min_c) < 5.0
+    if cold_bat or cold_forecast:
+        if auto_export_active:
+            print(f"[Agile Auto-Export] Cold-weather guard (bat={bat_temp_c:.1f}°C, min_fc={tmrw_min_c}°C) -> Restoring Self-Use.")
+            set_foxess_remote_power(False)
+            set_foxess_cloud_force_discharge(False)
+            set_foxess_work_mode(0)
+            auto_export_active = False
+            auto_export_last_cloud_sync_ts = time.time()
+        return
 
     # Call outside `with lock:` because calculate_daily_financials() acquires `lock` internally
     financials = calculate_daily_financials()
