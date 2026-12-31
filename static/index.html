@@ -173,6 +173,9 @@
            VIEW 1: OVERVIEW (HERO KPIS + ESSENTIALS)
            ========================================== -->
       <main id="view-overview" class="view active">
+        <!-- Dynamic System Alert Banners (Temperature, BMS Throttling, Axle Events) -->
+        <div id="overview-alert-banners" style="display:none;flex-direction:column;gap:8px;margin-bottom:14px"></div>
+
         <!-- Section: Live Power Flow & Storage KPIs -->
         <div class="overview-section-title">
           <span class="section-icon">⚡</span>
@@ -2130,6 +2133,49 @@
               if (btn) {
                 btn.textContent = ax.enabled ? 'Disable Axle' : 'Enable Axle';
                 btn.dataset.enabled = ax.enabled ? '1' : '0';
+              }
+            }
+
+            // Overview Alert Banners (Temperature, BMS Throttling, Axle Event)
+            const alertBox = document.getElementById('overview-alert-banners');
+            if (alertBox) {
+              const alerts = [];
+              const batTemp = d.battery && d.battery.temp_c != null ? Number(d.battery.temp_c) : null;
+              const minFc = d.weather && d.weather.tomorrow_temp_min_c != null ? Number(d.weather.tomorrow_temp_min_c) : null;
+              const bmsMaxA = d.battery && d.battery.bms_max_charge_a != null ? Number(d.battery.bms_max_charge_a) : 40;
+              const batSoc = d.battery && d.battery.soc_pct != null ? Number(d.battery.soc_pct) : 0;
+
+              if ((batTemp !== null && batTemp < 12) || (minFc !== null && minFc < 5)) {
+                const details = [];
+                if (batTemp !== null && batTemp < 12) details.push(`Battery ${batTemp.toFixed(1)}°C`);
+                if (minFc !== null && minFc < 5) details.push(`Overnight low ${minFc.toFixed(1)}°C`);
+                alerts.push(`<div style="display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);color:#7dd3fc;font-size:0.8rem"><span>🥶</span><span><strong>Cold-Weather Guard Active:</strong> ${details.join(' · ')} — Agile auto-export paused to protect overnight charging.</span></div>`);
+              }
+
+              if (bmsMaxA < 20) {
+                const isCv = batSoc >= 95 && bmsMaxA <= 10;
+                const reason = isCv ? 'CV cell balancing near 100%' : 'BMS charge rate limited';
+                alerts.push(`<div style="display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:#fbbf24;font-size:0.8rem"><span>⚠️</span><span><strong>BMS Throttling:</strong> Max charge limited to <strong class="mono">${bmsMaxA.toFixed(1)}A</strong> (${reason}).</span></div>`);
+              }
+
+              if (d.axle && (d.axle.event_state === 'active' || d.axle.event_state === 'upcoming')) {
+                const ax = d.axle;
+                const dir = (ax.import_export || 'export').toUpperCase();
+                const st = ax.start_time ? new Date(ax.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
+                const et = ax.end_time ? new Date(ax.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
+                const isAct = ax.event_state === 'active';
+                const bg = isAct ? 'rgba(16,185,129,0.14)' : 'rgba(99,102,241,0.14)';
+                const bd = isAct ? 'rgba(16,185,129,0.4)' : 'rgba(99,102,241,0.4)';
+                const fg = isAct ? '#6ee7b7' : '#a5b4fc';
+                alerts.push(`<div style="display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;background:${bg};border:1px solid ${bd};color:${fg};font-size:0.8rem"><span>🔋</span><span><strong>Axle Energy ${isAct ? 'Active' : 'Upcoming'} (${dir}):</strong> ${st}–${et} · Dynamic min SoC <strong class="mono">${ax.dynamic_min_soc_pct ?? '--'}%</strong>.</span></div>`);
+              }
+
+              if (alerts.length > 0) {
+                alertBox.innerHTML = alerts.join('');
+                alertBox.style.display = 'flex';
+              } else {
+                alertBox.style.display = 'none';
+                alertBox.innerHTML = '';
               }
             }
             if (btnTmrw) {
