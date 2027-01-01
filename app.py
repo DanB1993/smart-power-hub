@@ -4141,6 +4141,13 @@ def poll_inverter_once(read_static=False):
         r31020 = read_regs(sock, 4, 31020, 15, tx_id=2)
         time.sleep(0.3)
 
+        r37617 = None
+        try:
+            r37617 = read_regs(sock, 4, 37617, 4, tx_id=5)
+            time.sleep(0.3)
+        except Exception:
+            pass
+
         r32000 = read_regs(sock, 4, 32000, 24, tx_id=3)
         time.sleep(0.3)
 
@@ -4201,7 +4208,7 @@ def poll_inverter_once(read_static=False):
     battery_power_raw = to_int16(r31020[2])
     battery_charge_w = max(0, -battery_power_raw)
     battery_discharge_w = max(0, battery_power_raw)
-    battery_temp = round(to_int16(r31020[3]) * 0.1, 1)
+    battery_temp = round(to_int16(r37617[1]) * 0.1, 1) if r37617 and len(r37617) > 1 else round(to_int16(r31020[3]) * 0.1, 1)
     battery_soc = r31020[4]
 
     bms_max_charge_a = round(r31020[5] * 0.1, 1)
