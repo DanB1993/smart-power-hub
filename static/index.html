@@ -2124,9 +2124,15 @@
                 }
               }
               if (ax.start_time && ax.end_time) {
-                const st = new Date(ax.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                const et = new Date(ax.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                setText('axle-event-window', `${st} - ${et}`);
+                const sd = new Date(ax.start_time);
+                const ed = new Date(ax.end_time);
+                const today = new Date(); today.setHours(0, 0, 0, 0);
+                const evDay = new Date(sd); evDay.setHours(0, 0, 0, 0);
+                const diffDays = Math.round((evDay - today) / 86400000);
+                const dayLbl = diffDays === 0 ? 'Today' : (diffDays === 1 ? 'Tomorrow' : sd.toLocaleDateString([], { day: 'numeric', month: 'short' }));
+                const st = sd.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const et = ed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                setText('axle-event-window', `${dayLbl} ${st} - ${et}`);
               } else {
                 setText('axle-event-window', 'None');
               }
@@ -2161,13 +2167,21 @@
               if (d.axle && (d.axle.event_state === 'active' || d.axle.event_state === 'upcoming')) {
                 const ax = d.axle;
                 const dir = (ax.import_export || 'export').toUpperCase();
+                let dayPrefix = '';
+                if (ax.start_time) {
+                  const sd = new Date(ax.start_time);
+                  const today = new Date(); today.setHours(0, 0, 0, 0);
+                  const evDay = new Date(sd); evDay.setHours(0, 0, 0, 0);
+                  const diffDays = Math.round((evDay - today) / 86400000);
+                  dayPrefix = (diffDays === 0 ? 'Today ' : (diffDays === 1 ? 'Tomorrow ' : sd.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' '));
+                }
                 const st = ax.start_time ? new Date(ax.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
                 const et = ax.end_time ? new Date(ax.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
                 const isAct = ax.event_state === 'active';
                 const bg = isAct ? 'rgba(16,185,129,0.14)' : 'rgba(99,102,241,0.14)';
                 const bd = isAct ? 'rgba(16,185,129,0.4)' : 'rgba(99,102,241,0.4)';
                 const fg = isAct ? '#6ee7b7' : '#a5b4fc';
-                alerts.push(`<div style="display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;background:${bg};border:1px solid ${bd};color:${fg};font-size:0.8rem"><span>🔋</span><span><strong>Axle Energy ${isAct ? 'Active' : 'Upcoming'} (${dir}):</strong> ${st}–${et} · Dynamic min SoC <strong class="mono">${ax.dynamic_min_soc_pct ?? '--'}%</strong>.</span></div>`);
+                alerts.push(`<div style="display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;background:${bg};border:1px solid ${bd};color:${fg};font-size:0.8rem"><span>🔋</span><span><strong>Axle Energy ${isAct ? 'Active' : 'Upcoming'} (${dir}):</strong> ${dayPrefix}${st}–${et} · Dynamic min SoC <strong class="mono">${ax.dynamic_min_soc_pct ?? '--'}%</strong>.</span></div>`);
               }
 
               if (alerts.length > 0) {
